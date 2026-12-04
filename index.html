@@ -340,6 +340,19 @@
     .ret-row > :first-child{grid-column:1 / -1;}
   }
   /* Returns */
+  #nr-results{display:flex;flex-direction:column;gap:4px;margin:-6px 0 10px;}
+  #nr-results:empty{display:none;}
+  .nr-hit{display:flex;justify-content:space-between;gap:10px;text-align:left;padding:9px 12px;border:1px solid var(--line2);border-radius:8px;background:#fff;cursor:pointer;font:inherit;font-size:14px;}
+  .nr-hit:hover{background:var(--green-pale);}
+  .nr-hit .meta{margin:0;}
+  .nr-adds{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px;}
+  #nr-lines:empty{display:none;}
+  .nr-row .nr-x{align-self:end;}
+  .nr-spec{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:4px;}
+  .nr-spec.hw{grid-template-columns:minmax(0,2fr) minmax(0,1fr);}
+  .nr-spec input{font-family:inherit !important;}
+  .nr-check{display:flex;align-items:center;gap:8px;font-size:14px;margin:-4px 0 14px;cursor:pointer;}
+  .nr-check input{width:18px;height:18px;}
   .rt-row{display:grid;grid-template-columns:90px minmax(0,1fr) auto auto;gap:12px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line);}
   .rt-row:last-child{border-bottom:none;}
   .rt-row.click{cursor:pointer;}
@@ -933,9 +946,11 @@
     <div class="controls">
       <div class="search">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
-        <input type="text" id="rt-search" placeholder="Find a ticket: number, customer or job">
+        <input type="text" id="rt-search" placeholder="Find a ticket, customer, job or lumberyard">
       </div>
+      <button class="btn primary" id="rt-new">+ New return</button>
     </div>
+    <p class="acct-note" style="margin:0 0 14px;">Not on a ticket? Use <b>New return</b> to return anything to the shop, or to send it back to another lumberyard.</p>
     <h2 class="section">Return from a ticket</h2>
     <div class="card" id="rt-tickets"></div>
     <h2 class="section" style="margin-top:24px;">Return history</h2>
@@ -1167,14 +1182,43 @@
       <p class="imp-lead" id="ret-lead"></p>
       <div class="card" id="ret-lines"></div>
       <div class="field" style="margin-top:14px;"><label>Where is it going?</label>
-        <div class="seg-tabs" id="ret-dest"><button type="button" data-d="shop" class="active">Back to the shop</button><button type="button" data-d="other">Other</button></div>
+        <div class="seg-tabs" id="ret-dest"><button type="button" data-d="shop" class="active">Back to the shop</button><button type="button" data-d="yard">Another lumberyard</button><button type="button" data-d="other">Other</button></div>
         <div class="acct-note" id="ret-dest-hint" style="margin:6px 0 0;"></div>
       </div>
+      <div class="field" id="ret-yard-box" hidden><label for="ret-yard">Which lumberyard?</label><input type="text" id="ret-yard" list="yard-list" autocomplete="off" placeholder="Name of the lumberyard"></div>
       <div class="field" id="ret-other-box" hidden><label for="ret-other">Where did it go?</label><input type="text" id="ret-other" placeholder="Another job, scrap, customer kept it…"></div>
       <div class="field"><label for="ret-note">Reason (optional)</label><input type="text" id="ret-note" placeholder="Extra, wrong length, damaged…"></div>
       <div class="form-err" id="ret-err"></div>
     </div>
     <div class="modal-foot"><button class="btn" id="ret-cancel">Cancel</button><button class="btn primary" id="ret-save">Return to the shop</button></div>
+  </div>
+</div>
+<datalist id="yard-list"></datalist>
+
+<!-- A return that is not on a ticket -->
+<div class="overlay" id="nr-overlay">
+  <div class="modal wide">
+    <div class="modal-head"><h2>New return</h2><button id="nr-close" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+    <div class="modal-body">
+      <p class="imp-lead">For anything that is not on a ticket. Pick where it is going, then add what is being returned.</p>
+      <div class="field"><label>Where is it going?</label>
+        <div class="seg-tabs" id="nr-dest"><button type="button" data-d="shop" class="active">Back to the shop</button><button type="button" data-d="yard">Another lumberyard</button><button type="button" data-d="other">Other</button></div>
+        <div class="acct-note" id="nr-dest-hint" style="margin:6px 0 0;"></div>
+      </div>
+      <div id="nr-yard-box" hidden>
+        <div class="field"><label for="nr-yard">Which lumberyard?</label><input type="text" id="nr-yard" list="yard-list" autocomplete="off" placeholder="Name of the lumberyard"></div>
+        <label class="nr-check"><input type="checkbox" id="nr-takeout" checked> Take it out of our inventory</label>
+      </div>
+      <div class="field" id="nr-other-box" hidden><label for="nr-other">Where is it going?</label><input type="text" id="nr-other" placeholder="Scrap, another company…"></div>
+      <div class="field"><label for="nr-from">Came from (optional)</label><input type="text" id="nr-from" placeholder="Job, customer, crew…"></div>
+      <div class="field"><label for="nr-search">Items</label><input type="text" id="nr-search" autocomplete="off" placeholder="Find lumber or hardware in inventory, like 2x4 12"></div>
+      <div id="nr-results"></div>
+      <div class="nr-adds"><button type="button" class="btn sm" id="nr-add-lu">+ Lumber not in inventory</button><button type="button" class="btn sm" id="nr-add-hw">+ Hardware not in inventory</button></div>
+      <div class="card" id="nr-lines"></div>
+      <div class="field" style="margin-top:14px;"><label for="nr-note">Reason (optional)</label><input type="text" id="nr-note" placeholder="Extra, wrong length, damaged…"></div>
+      <div class="form-err" id="nr-err"></div>
+    </div>
+    <div class="modal-foot"><button class="btn" id="nr-cancel">Cancel</button><button class="btn primary" id="nr-save">Return to the shop</button></div>
   </div>
 </div>
 
@@ -1344,7 +1388,9 @@
 <script>
 (function(){
   'use strict';
-  var KEYS = { stock:'apsinv:stock', sales:'apsinv:sales', cust:'apsinv:customers', seq:'apsinv:nextno', acct:'apsinv:accounts', bo:'apsinv:backorders', review:'apsinv:reviews', jobs:'apsinv:jobs', hw:'apsinv:hardware', maps:'apsinv:maps' };
+  var KEYS = { stock:'apsinv:stock', sales:'apsinv:sales', cust:'apsinv:customers', seq:'apsinv:nextno', acct:'apsinv:accounts', bo:'apsinv:backorders', review:'apsinv:reviews', jobs:'apsinv:jobs', hw:'apsinv:hardware', maps:'apsinv:maps', rets:'apsinv:returns' };
+  // Returns not on a ticket: { id, date, by, dest:'shop'|'yard'|'other', yard, where, from, note, lines:[like a ticket return's lines] }
+  var rets = [];
   // Hardware (nails, hangers, fasteners): { id, name, part, cat, unit, per, quantity, lowAt, spots:[spot ids] }.
   // Lumber items carry spots too. Maps: { id, name, w, h, spots:[{ id, name, x, y }] } with x, y as fractions of the picture;
   // the picture itself is in IndexedDB under 'map_'+id.
@@ -1427,7 +1473,7 @@
   var SB_URL = 'https://gbztjnglnvmsfwlcrgga.supabase.co';   // APS Inventory's own Supabase project (not the Lumber Tally's)
   var SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdienRqbmdsbnZtc2Z3bGNyZ2dhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYzOTE2MDYsImV4cCI6MjExMTk2NzYwNn0.rNYEeA_qh5Cs8ADDDWQYNHkeLAnCasPprt6Zk_FTJK0';   // public key; the database only answers signed-in staff
   var EMAIL_DOMAIN = 'apsinventory.local';   // sign-ins are username + password; this hidden address never gets mail
-  var SYNC_COLLS = ['stock','sales','cust','bo','review','jobs','hw','maps','seq'];
+  var SYNC_COLLS = ['stock','sales','cust','bo','review','jobs','hw','maps','rets','seq'];
   function collOf(key){ for(var k in KEYS) if(KEYS[k]===key) return k; return null; }
   // JSON with sorted keys, so the same item always compares equal however it was stored
   function stable(v){
@@ -1501,11 +1547,11 @@
 
   // The app's lists, by collection
   function getColl(c){
-    return { stock:stock, sales:sales, cust:customers, bo:backorders, review:reviews, jobs:jobs, hw:hardware, maps:maps }[c];
+    return { stock:stock, sales:sales, cust:customers, bo:backorders, review:reviews, jobs:jobs, hw:hardware, maps:maps, rets:rets }[c];
   }
   function setColl(c, v){
     if(c==='stock') stock = v; else if(c==='sales') sales = v; else if(c==='cust') customers = v; else if(c==='bo') backorders = v;
-    else if(c==='review') reviews = v; else if(c==='jobs') jobs = v; else if(c==='hw') hardware = v; else if(c==='maps') maps = v;
+    else if(c==='review') reviews = v; else if(c==='jobs') jobs = v; else if(c==='hw') hardware = v; else if(c==='maps') maps = v; else if(c==='rets') rets = v;
     else if(c==='seq'){ if(v && typeof v.n==='number' && v.n>nextNo) nextNo = v.n; }
   }
   function fixNextNo(){
@@ -2185,7 +2231,7 @@
 
   /* ---------- data kept on this device before shared storage ---------- */
   var LEGACY_LABELS = { stock:['lumber item','lumber items'], hw:['hardware item','hardware items'], sales:['ticket','tickets'], cust:['customer','customers'],
-    jobs:['job','jobs'], bo:['back order','back orders'], review:['approval','approvals'], maps:['map','maps'] };
+    jobs:['job','jobs'], bo:['back order','back orders'], review:['approval','approvals'], maps:['map','maps'], rets:['return','returns'] };
   function legacyRead(c){ try{ return JSON.parse(localStorage.getItem('apsinv:legacy:'+KEYS[c]) || 'null'); }catch(e){ return null; } }
   function legacySummary(){
     try{ if(localStorage.getItem('apsinv:legacy-uploaded')) return ''; }catch(e){ return ''; }
@@ -3116,11 +3162,25 @@
       return l.hwId ? esc(hwLabel(l))+' × '+unitText(l.unit, l.pieces) : esc(dims(l))+' × '+qtyText(l.bunkSize, l.pieces);
     }).join(', ');
   }
+  function retWhere(r){
+    if(r.dest==='yard') return '<span style="color:var(--blue, #2B5C8A);">To '+esc(r.yard)+' (lumberyard)'+(r.takeOut ? ', taken out of inventory' : '')+'</span>';
+    if(r.dest==='other') return '<span style="color:var(--rust);">Other: '+esc(r.where)+'</span>';
+    return 'Back to the shop';
+  }
+  // lumberyards typed before, for the name boxes
+  function fillYardList(){
+    var seen = {}, names = [];
+    var add = function(r){ var y = (r.yard||'').trim(); if(r.dest==='yard' && y && !seen[y.toLowerCase()]){ seen[y.toLowerCase()] = 1; names.push(y); } };
+    rets.forEach(add); sales.forEach(function(s){ (s.returns||[]).forEach(add); });
+    names.sort(function(a, b){ return a.localeCompare(b); });
+    $('yard-list').innerHTML = names.map(function(n){ return '<option value="'+esc(n)+'">'; }).join('');
+  }
   function renderReturns(){
     if(!$('rt-tickets')) return;
     var q = $('rt-search').value.trim().toLowerCase();
     var all = [];
     sales.forEach(function(s){ (s.returns||[]).forEach(function(r){ all.push({ s:s, r:r }); }); });
+    rets.forEach(function(r){ all.push({ s:null, r:r }); });
     all.sort(function(a, b){ return new Date(b.r.date) - new Date(a.r.date); });
     var pcs = 0, bf = 0;
     all.forEach(function(x){ x.r.lines.forEach(function(l){ pcs += Number(l.pieces)||0; bf += Number(l.bf)||0; }); });
@@ -3156,12 +3216,13 @@
         openReturn();
       });
     });
-    var hist = q ? all.filter(function(x){ return hay(x.s).indexOf(q)>-1; }) : all;
+    var rhay = function(x){ return ((x.s ? hay(x.s) : 'no ticket '+(x.r.from||''))+' '+(x.r.yard||'')+' '+(x.r.where||'')+' '+(x.r.note||'')).toLowerCase(); };
+    var hist = q ? all.filter(function(x){ return rhay(x).indexOf(q)>-1; }) : all;
     $('rt-history').innerHTML = hist.slice(0, 100).map(function(x){
-      return '<div class="rt-row click" data-id="'+x.s.id+'">'+
-        '<div class="num strong">'+esc(x.s.number)+'</div>'+
-        '<div><div class="name">'+esc(x.s.customer)+'</div><div class="what">'+retText(x.r)+'</div>'+
-          '<div class="meta" style="margin:2px 0 0;">'+(x.r.dest==='other' ? '<span style="color:var(--rust);">Other: '+esc(x.r.where)+'</span>' : 'Back to the shop')+'</div>'+
+      return '<div class="rt-row'+(x.s ? ' click" data-id="'+x.s.id : '')+'">'+
+        '<div class="num strong">'+(x.s ? esc(x.s.number) : '<span style="color:var(--faint);">No ticket</span>')+'</div>'+
+        '<div><div class="name">'+(x.s ? esc(x.s.customer) : x.r.from ? 'From '+esc(x.r.from) : 'Not on a ticket')+'</div><div class="what">'+retText(x.r)+'</div>'+
+          '<div class="meta" style="margin:2px 0 0;">'+retWhere(x.r)+'</div>'+
           (x.r.note ? '<div class="meta" style="margin:2px 0 0;">'+esc(x.r.note)+'</div>' : '')+'</div>'+
         '<div class="meta rt-date" style="margin:0;">'+fmtDate(x.r.date)+'</div>'+
         '<div class="meta" style="margin:0;">'+(x.r.by ? 'by '+esc(x.r.by) : '')+'</div>'+
@@ -3210,6 +3271,8 @@
     });
     $('ret-note').value = '';
     $('ret-other').value = '';
+    $('ret-yard').value = '';
+    fillYardList();
     setRetDest('shop');
     fclear('ret-err');
     $('ret-overlay').classList.add('open');
@@ -3220,11 +3283,12 @@
     retDest = d;
     $('ret-dest').querySelectorAll('button').forEach(function(b){ b.classList.toggle('active', b.dataset.d===d); });
     $('ret-other-box').hidden = d!=='other';
-    $('ret-dest-hint').textContent = d==='shop' ? 'It goes back into inventory.' : 'Inventory does not change. The ticket keeps a record of where it went.';
+    $('ret-yard-box').hidden = d!=='yard';
+    $('ret-dest-hint').textContent = d==='shop' ? 'It goes back into inventory.' : d==='yard' ? 'It goes from the customer straight back to that lumberyard. Inventory does not change.' : 'Inventory does not change. The ticket keeps a record of where it went.';
     $('ret-save').textContent = d==='shop' ? 'Return to the shop' : 'Save return';
   }
   $('ret-dest').querySelectorAll('button').forEach(function(b){
-    b.addEventListener('click', function(){ setRetDest(b.dataset.d); if(b.dataset.d==='other') $('ret-other').focus(); });
+    b.addEventListener('click', function(){ setRetDest(b.dataset.d); if(b.dataset.d==='other') $('ret-other').focus(); if(b.dataset.d==='yard') $('ret-yard').focus(); });
   });
   function closeReturn(){ $('ret-overlay').classList.remove('open'); }
   $('ret-save').addEventListener('click', function(){
@@ -3250,8 +3314,10 @@
     if(!msg && !picks.length) msg = 'Enter how much came back.';
     var where = $('ret-other').value.trim();
     if(!msg && retDest==='other' && !where) msg = 'Type where it went.';
+    var yard = $('ret-yard').value.trim();
+    if(!msg && retDest==='yard' && !yard) msg = 'Type the name of the lumberyard.';
     if(msg){ ferr('ret-err', msg); return; }
-    var ret = { date:new Date().toISOString(), by: session ? session.name : '', note:$('ret-note').value.trim(), dest:retDest, where:retDest==='other' ? where : '', lines:[] };
+    var ret = { date:new Date().toISOString(), by: session ? session.name : '', note:$('ret-note').value.trim(), dest:retDest, where:retDest==='other' ? where : '', yard:retDest==='yard' ? yard : '', lines:[] };
     var total = 0;
     picks.forEach(function(p){
       var l = p.line;
@@ -3271,12 +3337,178 @@
     if(currentView!=='returns' || $('ticket-overlay').classList.contains('open')) showTicket(s);
     var ready = boReadyCount();
     toast((retDest==='shop' ? 'Returned '+total.toLocaleString()+(total===1?' item':' items')+' to inventory.'
-      : 'Return saved: '+total.toLocaleString()+(total===1?' item':' items')+' to '+where+'. Inventory did not change.')+(ready && retDest==='shop' ? ' '+ready+(ready===1?' back order':' back orders')+' can be filled now.' : ''));
+      : 'Return saved: '+total.toLocaleString()+(total===1?' item':' items')+' to '+(retDest==='yard' ? yard : where)+'. Inventory did not change.')+(ready && retDest==='shop' ? ' '+ready+(ready===1?' back order':' back orders')+' can be filled now.' : ''));
   });
   $('ticket-return').addEventListener('click', openReturn);
   $('ret-cancel').addEventListener('click', closeReturn);
   $('ret-close').addEventListener('click', closeReturn);
   $('ret-overlay').addEventListener('click', function(e){ if(e.target.id==='ret-overlay') closeReturn(); });
+  /* ---------- a return that is not on a ticket ---------- */
+  var nrDest = 'shop', nrItems = [];
+  function openNewReturn(){
+    nrItems = [];
+    $('nr-lines').innerHTML = '';
+    $('nr-results').innerHTML = '';
+    ['nr-search','nr-yard','nr-other','nr-from','nr-note'].forEach(function(id){ $(id).value = ''; });
+    $('nr-takeout').checked = true;
+    fillYardList();
+    setNrDest('shop');
+    fclear('nr-err');
+    $('nr-overlay').classList.add('open');
+  }
+  function setNrDest(d){
+    nrDest = d;
+    $('nr-dest').querySelectorAll('button').forEach(function(b){ b.classList.toggle('active', b.dataset.d===d); });
+    $('nr-yard-box').hidden = d!=='yard';
+    $('nr-other-box').hidden = d!=='other';
+    var take = $('nr-takeout').checked;
+    $('nr-dest-hint').textContent = d==='shop' ? 'It goes into inventory.' :
+      d==='yard' ? (take ? 'It comes out of our inventory and goes back to that lumberyard.' : 'Inventory does not change (it never came into the shop).') :
+      'Inventory does not change. Just keeps a record of where it went.';
+    $('nr-save').textContent = d==='shop' ? 'Return to the shop' : d==='yard' ? 'Return to lumberyard' : 'Save return';
+  }
+  $('nr-dest').querySelectorAll('button').forEach(function(b){
+    b.addEventListener('click', function(){ setNrDest(b.dataset.d); if(b.dataset.d==='yard') $('nr-yard').focus(); if(b.dataset.d==='other') $('nr-other').focus(); });
+  });
+  $('nr-takeout').addEventListener('change', function(){ setNrDest(nrDest); });
+  // search inventory: every word typed has to match
+  $('nr-search').addEventListener('input', function(){
+    var words = $('nr-search').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if(!words.length){ $('nr-results').innerHTML = ''; return; }
+    var ok = function(h){ return words.every(function(w){ return h.indexOf(w)>-1; }); };
+    var lu = stock.filter(function(i){ return ok(sizeHay(i)+' '+dims(i).toLowerCase()); }).sort(bySize).slice(0, 8);
+    var hw = hardware.filter(function(h){ return ok(hwHay(h)); }).sort(hwSort).slice(0, 8 - Math.min(lu.length, 4));
+    $('nr-results').innerHTML = lu.map(function(i){
+      return '<button type="button" class="nr-hit" data-lu="'+i.id+'"><span class="mono">'+esc(dims(i))+'</span><span class="meta">'+qtyText(i.bunkSize, Number(i.quantity))+' in stock</span></button>';
+    }).join('') + hw.map(function(h){
+      return '<button type="button" class="nr-hit" data-hw="'+h.id+'"><span>'+esc(hwLabel(h))+'</span><span class="meta">'+unitText(h.unit, Number(h.quantity))+' in stock</span></button>';
+    }).join('') || '<div class="sec-empty" style="padding:6px 2px;">Nothing in inventory matches. Use the buttons below to add it anyway.</div>';
+    $('nr-results').querySelectorAll('.nr-hit').forEach(function(b){
+      b.addEventListener('click', function(){
+        if(b.dataset.lu){ var i = stock.find(function(x){ return x.id===b.dataset.lu; }); if(i) nrAddRow({ type:'lu', stockId:i.id }); }
+        else { var h = hwById(b.dataset.hw); if(h) nrAddRow({ type:'hw', hwId:h.id }); }
+        $('nr-search').value = ''; $('nr-results').innerHTML = '';
+      });
+    });
+  });
+  $('nr-add-lu').addEventListener('click', function(){ nrAddRow({ type:'lu', custom:true }); });
+  $('nr-add-hw').addEventListener('click', function(){ nrAddRow({ type:'hw', custom:true }); });
+  function nrAddRow(it){
+    var k = nrItems.length, html;
+    nrItems.push(it);
+    var x = '<button type="button" class="btn sm nr-x" aria-label="Remove">×</button>';
+    if(it.type==='lu' && !it.custom){
+      var i = stock.find(function(s){ return s.id===it.stockId; }), bs = Number(i.bunkSize)||0;
+      html = '<div><div class="name mono">'+esc(dims(i))+'</div><div class="meta">'+qtyText(bs, Number(i.quantity))+' in stock</div></div>'+
+        '<div><div class="lbl">Bunks</div><input type="number" class="rt-bunks" min="0" step="1" placeholder="0"'+(bs?'':' disabled')+'></div>'+
+        '<div><div class="lbl">Pieces</div><input type="number" class="rt-pcs" min="0" step="1" placeholder="0"></div>'+x;
+    } else if(it.type==='lu'){
+      html = '<div><div class="name">Lumber not in inventory</div><div class="nr-spec">'+
+          '<input type="text" class="nr-t" inputmode="decimal" placeholder="Thick in">'+
+          '<input type="text" class="nr-w" inputmode="decimal" placeholder="Wide in">'+
+          '<input type="text" class="nr-l" placeholder="Length ft">'+
+          '<input type="text" class="nr-k" list="kind-list" autocapitalize="characters" placeholder="Type">'+
+        '</div></div>'+
+        '<div></div><div><div class="lbl">Pieces</div><input type="number" class="rt-pcs" min="0" step="1" placeholder="0"></div>'+x;
+    } else if(!it.custom){
+      var h = hwById(it.hwId);
+      html = '<div><div class="name">'+esc(hwLabel(h))+'</div><div class="meta">'+unitText(h.unit, Number(h.quantity))+' in stock</div></div>'+
+        '<div></div><div><div class="lbl">Qty</div><input type="number" class="rt-pcs" min="0" step="1" placeholder="0"></div>'+x;
+    } else {
+      html = '<div><div class="name">Hardware not in inventory</div><div class="nr-spec hw">'+
+          '<input type="text" class="nr-n" placeholder="Name">'+
+          '<input type="text" class="nr-u" placeholder="Unit (each)">'+
+        '</div></div>'+
+        '<div></div><div><div class="lbl">Qty</div><input type="number" class="rt-pcs" min="0" step="1" placeholder="0"></div>'+x;
+    }
+    var row = document.createElement('div');
+    row.className = 'ret-row nr-row';
+    row.dataset.k = k;
+    row.innerHTML = html;
+    row.querySelector('.nr-x').addEventListener('click', function(){ nrItems[k] = null; row.remove(); });
+    $('nr-lines').appendChild(row);
+    (row.querySelector('.nr-t') || row.querySelector('.nr-n') || row.querySelector('.rt-bunks:not([disabled])') || row.querySelector('.rt-pcs')).focus();
+  }
+  function closeNewReturn(){ $('nr-overlay').classList.remove('open'); }
+  $('nr-save').addEventListener('click', function(){
+    fclear('nr-err');
+    var picks = [], msg = '', yard = $('nr-yard').value.trim(), where = $('nr-other').value.trim();
+    var takeOut = nrDest==='yard' && $('nr-takeout').checked;
+    var whole = function(n){ return n>=0 && Math.floor(n)===n; };
+    $('nr-lines').querySelectorAll('.nr-row').forEach(function(row){
+      if(msg) return;
+      var it = nrItems[Number(row.dataset.k)];
+      if(!it) return;
+      var pcs = Number(row.querySelector('.rt-pcs').value)||0, bunksEl = row.querySelector('.rt-bunks');
+      var bunks = bunksEl && !bunksEl.disabled ? Number(bunksEl.value)||0 : 0;
+      if(!whole(pcs) || !whole(bunks)){ msg = 'Use whole numbers.'; return; }
+      var p;
+      if(it.type==='lu'){
+        var spec;
+        if(!it.custom){
+          var i = stock.find(function(s){ return s.id===it.stockId; });
+          if(!i){ msg = 'An item was removed from inventory. Remove it here and add it again.'; return; }
+          spec = { thickness:i.thickness, width:i.width, length:i.length, kind:kindOf(i), bunkSize:Number(i.bunkSize)||0 };
+        } else {
+          var T = impNum(row.querySelector('.nr-t').value), W = impNum(row.querySelector('.nr-w').value), L = lenNum(row.querySelector('.nr-l').value);
+          if(!(T>0) || !(W>0) || !(L>0)){ msg = 'Enter the thickness, width and length for the lumber you typed in.'; return; }
+          spec = { thickness:T, width:W, length:L, kind:normKind(row.querySelector('.nr-k').value), bunkSize:0 };
+          var same = stock.find(function(s){ return sameSpec(s, spec); });
+          if(same) spec.bunkSize = Number(same.bunkSize)||0;
+        }
+        var n = bunks*spec.bunkSize + pcs;
+        if(!n) return;
+        p = { spec:spec, pieces:n, item: it.custom ? stock.find(function(s){ return sameSpec(s, spec); }) : stock.find(function(s){ return s.id===it.stockId; }) };
+      } else {
+        if(!pcs) return;
+        var hw;
+        if(!it.custom){ hw = hwById(it.hwId); if(!hw){ msg = 'An item was removed from inventory. Remove it here and add it again.'; return; } }
+        else {
+          var name = row.querySelector('.nr-n').value.trim();
+          if(!name){ msg = 'Enter a name for the hardware you typed in.'; return; }
+          hw = hardware.find(function(h){ return h.name.trim().toLowerCase()===name.toLowerCase(); }) ||
+            { id:uid('hw'), name:name, part:'', unit:row.querySelector('.nr-u').value.trim().toLowerCase() || 'each', isNew:true };
+        }
+        p = { spec:{ hwId:hw.id, name:hw.name, part:hw.part||'', unit:hw.unit||'each' }, pieces:pcs, item: hw.isNew ? null : hw };
+      }
+      if(takeOut){
+        var label = p.spec.hwId ? hwLabel(p.spec) : dims(p.spec);
+        if(!p.item){ msg = label+' is not in inventory. Turn off "Take it out of our inventory" to just record it.'; return; }
+        if(Number(p.item.quantity) < p.pieces){ msg = label+': only '+(p.spec.hwId ? unitText(p.spec.unit, Number(p.item.quantity)) : qtyText(p.spec.bunkSize, Number(p.item.quantity)))+' in stock.'; return; }
+      }
+      picks.push(p);
+    });
+    if(!msg && !picks.length) msg = 'Add what is being returned and how much.';
+    if(!msg && nrDest==='yard' && !yard) msg = 'Type the name of the lumberyard.';
+    if(!msg && nrDest==='other' && !where) msg = 'Type where it is going.';
+    if(msg){ ferr('nr-err', msg); return; }
+    var rec = { id:uid('rt'), date:new Date().toISOString(), by: session ? session.name : '', dest:nrDest,
+      yard:nrDest==='yard' ? yard : '', takeOut:takeOut, where:nrDest==='other' ? where : '',
+      from:$('nr-from').value.trim(), note:$('nr-note').value.trim(), lines:[] };
+    var total = 0;
+    picks.forEach(function(p){
+      if(nrDest==='shop') putBack(p.spec, p.pieces);
+      else if(takeOut) p.item.quantity = Math.max(0, Number(p.item.quantity) - p.pieces);
+      total += p.pieces;
+      rec.lines.push(p.spec.hwId ? { hwId:p.spec.hwId, name:p.spec.name, part:p.spec.part, unit:p.spec.unit, pieces:p.pieces }
+        : { thickness:p.spec.thickness, width:p.spec.width, length:p.spec.length, kind:p.spec.kind, bunkSize:p.spec.bunkSize, pieces:p.pieces, bf:round2(bfPer(p.spec)*p.pieces) });
+    });
+    rets.push(rec);
+    save(KEYS.rets, rets);
+    save(KEYS.stock, stock);
+    save(KEYS.hw, hardware);
+    closeNewReturn();
+    syncCart();
+    renderAll();
+    var items = total.toLocaleString()+(total===1?' item':' items'), ready = nrDest==='shop' ? boReadyCount() : 0;
+    toast(nrDest==='shop' ? 'Returned '+items+' to inventory.'+(ready ? ' '+ready+(ready===1?' back order':' back orders')+' can be filled now.' : '')
+      : nrDest==='yard' ? 'Sent '+items+' back to '+yard+'.'+(takeOut ? ' Taken out of inventory.' : ' Inventory did not change.')
+      : 'Return saved: '+items+' to '+where+'. Inventory did not change.');
+  });
+  $('rt-new').addEventListener('click', openNewReturn);
+  $('nr-cancel').addEventListener('click', closeNewReturn);
+  $('nr-close').addEventListener('click', closeNewReturn);
+  $('nr-overlay').addEventListener('click', function(e){ if(e.target.id==='nr-overlay') closeNewReturn(); });
   function closeTicket(){ $('ticket-overlay').classList.remove('open'); }
   $('ticket-close').addEventListener('click', closeTicket);
   $('ticket-close-2').addEventListener('click', closeTicket);
@@ -4480,10 +4712,16 @@
   var MAP_ZOOMS = [1, 1.5, 2, 3, 4];
   // On a phone the map is never drawn narrower than 760px, so spot labels stay readable; swipe to see the rest
   function mapWidth(){ var z = MAP_ZOOMS[mapZoom]; return 'max('+z*100+'%, '+z*760+'px)'; }
-  var mapUrls = {};
+  var mapUrls = {}, mapSvgs = {};
   function mapImgUrl(m){
+    if(m.building){
+      var svg = buildingDrawing(m.building, m.building.blocks ? stackFill(m) : null).svg;
+      if(mapUrls[m.id] && mapSvgs[m.id]===svg) return Promise.resolve(mapUrls[m.id]);
+      if(mapUrls[m.id]) URL.revokeObjectURL(mapUrls[m.id]);
+      mapSvgs[m.id] = svg;
+      return Promise.resolve(mapUrls[m.id] = URL.createObjectURL(new Blob([svg], { type:'image/svg+xml' })));
+    }
     if(mapUrls[m.id]) return Promise.resolve(mapUrls[m.id]);
-    if(m.building) return Promise.resolve(mapUrls[m.id] = URL.createObjectURL(new Blob([buildingDrawing(m.building).svg], { type:'image/svg+xml' })));
     return photoGet('map_'+m.id).then(function(blob){ return blob ? (mapUrls[m.id] = URL.createObjectURL(blob)) : null; });
   }
   var mapBay = null, roomFilling = {};
@@ -5001,7 +5239,29 @@
     if(b.lean) parts.push({ label:'Lean-to', x:0, y:b.depth, w:b.len, h:b.lean.depth });
     return { name:b.name, parts:parts, doors:b.doors || [] };
   }
-  function buildingDrawing(b0){
+  // What is really stacked on each bunk block of a map: label, second line and color come from the lumber stored there
+  // actual sizes read as the lumber name (1 1/2 x 3 1/2 is a 2x4)
+  var NOMINAL = { '0.75':1, '1.5':2, '2.5':3, '3.5':4, '5.5':6, '7.25':8, '9.25':10, '11.25':12 };
+  function lumberShort(i){ var n = function(v){ return NOMINAL[String(Number(v))] || fracIn(v); }; return fmtLen(i.length)+' '+n(i.thickness)+'x'+n(i.width); }
+  function lumberColor(i){
+    var T = Number(i.thickness), W = Number(i.width), L = Number(i.length), stud = L < 9.75;
+    if(T < 1.25 && W >= 24) return 'b';                       // sheathing
+    if(W >= 3 && W <= 4.5) return stud ? 'g4' : 'y4';         // 2x4
+    if(W >= 5 && W <= 6.5) return stud ? 'g6' : 'o6';         // 2x6
+    return 'ot';
+  }
+  function stackFill(m){
+    return function(k){
+      var id = m.id+'_'+k.id, list = stock.filter(function(i){ return (i.spots||[]).indexOf(id)>-1; }).sort(bySize);
+      if(!list.length) return { empty:true, label:k.c==='yd' ? k.label : 'Empty', sub:k.c==='yd' ? 'Empty' : '' };
+      var i = list[0], one = (i.spots||[]).length===1, kind = kindOf(i);
+      var qty = one ? (Number(i.bunkSize)>0 && i.quantity>=i.bunkSize ? '×'+Math.floor(i.quantity/i.bunkSize)+(i.quantity%i.bunkSize ? '+' : '') : i.quantity+' pcs') : '';
+      var sub = list.length>1 ? '+'+(list.length-1)+' more' : [kind, qty].filter(Boolean).join(' ');
+      if(k.c==='yd') return { label:k.label, sub:lumberShort(i)+(list.length>1 ? ' +'+(list.length-1)+' more' : '') };
+      return { label:lumberShort(i), sub:sub, c:lumberColor(i) };
+    };
+  }
+  function buildingDrawing(b0, fill){
     var b = buildingParts(b0), P = b.parts;
     // PX0..PW and PY0..PH: the building itself; TW x TH: everything drawn, including outside storage around it
     var PX0 = Math.min.apply(null, P.map(function(p){ return p.x; })), PY0 = Math.min.apply(null, P.map(function(p){ return p.y; }));
@@ -5032,9 +5292,16 @@
       svg.push('<rect x="'+X(r.x)+'" y="'+Y(r.y)+'" width="'+r.w*px+'" height="'+r.h*px+'" fill="none" stroke="#8E958A" stroke-width="2" stroke-dasharray="6 4"/>');
       if(r.label) svg.push(t(X(r.x) + 8, Y(r.y + r.h) - 6, esc(r.label), 13, 400, '#8E958A', 'start'));
     });
-    var BLOCK_COLORS = { y4:'#EAC46E', o6:'#D9934F', g4:'#A8CB8A', g6:'#6FAF86', b:'#ABBBDA', yd:'#D9E6CC' };
-    (b.blocks || []).forEach(function(k){
-      var x = X(k.x), y = Y(k.y), bw = k.w*px, bh = k.h*px;
+    var BLOCK_COLORS = { y4:'#EAC46E', o6:'#D9934F', g4:'#A8CB8A', g6:'#6FAF86', b:'#ABBBDA', yd:'#D9E6CC', ot:'#C9D6C4' };
+    (b.blocks || []).forEach(function(k0){
+      var x = X(k0.x), y = Y(k0.y), bw = k0.w*px, bh = k0.h*px;
+      // with fill, the block shows what is stored there now instead of the planned layout
+      var f = fill ? fill(k0) : null, k = f ? { c:k0.c==='yd' ? 'yd' : f.empty ? 'mt' : f.c, label:f.label, sub:f.sub } : k0;
+      if(k.c==='mt'){
+        svg.push('<rect x="'+x+'" y="'+y+'" width="'+bw+'" height="'+bh+'" rx="3" fill="#FBFAF6" stroke="#A9A28E" stroke-width="1.5" stroke-dasharray="5 4"/>');
+        svg.push(t(x + bw/2, y + bh/2 + 5, esc(k.label), 13, 400, '#A9A28E'));
+        return;
+      }
       if(k.c==='rk'){
         svg.push('<rect x="'+x+'" y="'+y+'" width="'+bw+'" height="'+bh/2+'" fill="'+BLOCK_COLORS.y4+'"/><rect x="'+x+'" y="'+(y+bh/2)+'" width="'+bw+'" height="'+bh/2+'" fill="'+BLOCK_COLORS.o6+'"/>');
         svg.push('<rect x="'+x+'" y="'+y+'" width="'+bw+'" height="'+bh+'" rx="3" fill="none" stroke="rgba(0,0,0,0.35)" stroke-width="1.5"/>');
@@ -5133,7 +5400,7 @@
       var id = m.id+'_'+k.id; ids[id] = true;
       var box = { x:(d.pad + k.x*d.px)/d.w, y:(d.pad + k.y*d.px)/d.h, w:k.w*d.px/d.w, h:k.h*d.px/d.h };
       var s = m.spots.find(function(x){ return x.id===id; });
-      var nm = k.name || k.label;
+      var nm = k.col && k.name ? k.name.replace(/ · .*?( #\d+)?$/, '$1') : (k.name || k.label);
       if(!s){ m.spots.push({ id:id, name:nm, auto:nm, x:box.x + box.w/2, y:box.y + box.h/2, box:box }); changed = true; return; }
       // the drawing's name follows the layout, unless someone renamed the block by hand
       if(s.name===s.auto && s.auto!==nm){ s.name = nm; s.auto = nm; changed = true; }
