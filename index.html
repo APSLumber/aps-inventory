@@ -5795,7 +5795,9 @@
       for(var n=1;n<=doc.numPages;n++) pages.push(doc.getPage(n).then(function(pg){ return pg.getTextContent(); }));
       return Promise.all(pages);
     }).then(function(contents){
-      var out = [];
+      // out: whole lines across the page (supplier orders). out.cols: the same text read one column at a time,
+      // for material lists that put sections side by side (Studs on the left, Headers on the right...)
+      var out = [], cols = [];
       contents.forEach(function(tc){
         var rows = [];
         tc.items.forEach(function(it){
@@ -5805,10 +5807,27 @@
           if(!r){ r = { y:y, parts:[] }; rows.push(r); }
           r.parts.push({ x:x, s:it.str.trim() });
         });
-        rows.sort(function(a,b){ return b.y - a.y; }).forEach(function(r){
+        rows.sort(function(a,b){ return b.y - a.y; });
+        rows.forEach(function(r){
           out.push(r.parts.sort(function(a,b){ return a.x - b.x; }).map(function(p){ return p.s; }).join(' '));
         });
+        // a column starts wherever size headings ("2x4", "1 3/4 x 9 1/2 LVL") line up on the left
+        var starts = [];
+        rows.forEach(function(r){ r.parts.forEach(function(p){
+          var t = p.s.replace(/\s+/g,' ');
+          if(LIST_SIZE_RE.test(t) || LIST_LVL_RE.test(t)){ if(!starts.some(function(x){ return Math.abs(x - p.x) < 15; })) starts.push(p.x); }
+        }); });
+        starts.sort(function(a,b){ return a - b; });
+        if(starts.length < 2){ rows.forEach(function(r){ cols.push(r.parts.map(function(p){ return p.s; }).join(' ')); }); return; }
+        starts.forEach(function(x0, c){
+          var lo = c===0 ? -Infinity : x0 - 10, hi = c===starts.length-1 ? Infinity : starts[c+1] - 10;
+          rows.forEach(function(r){
+            var ps = r.parts.filter(function(p){ return p.x >= lo && p.x < hi; });
+            if(ps.length) cols.push(ps.map(function(p){ return p.s; }).join(' '));
+          });
+        });
       });
+      out.cols = cols;
       return out;
     });
   }
@@ -5848,7 +5867,7 @@
 
   // A material list: a size on its own line ("2x4", "2x6PT", "11 7/8 LVL"), then "length  quantity" lines under it.
   // e.g.  2x4 / 104 5/8"  43 / 10'  13
-  var LIST_SIZE_RE = /^(\d+(?:\s+\d+\/\d+)?)\s*[x×]\s*(\d+(?:\.\d+)?)\s*([A-Za-z]*)$/;
+  var LIST_SIZE_RE = /^(\d+(?:\s+\d+\/\d+)?)\s*[x×]\s*(\d+(?:\.\d+)?(?:\s+\d+\/\d+)?)\s*([A-Za-z]*)$/;
   var LIST_LVL_RE = /^(\d+(?:\.\d+)?(?:\s+\d+\/\d+)?)\s*LVL$/i;   // depth only; LVL is taken as 1 3/4" thick
   var LIST_ITEM_RE = /^(\d+(?:\.\d+)?(?:\s+\d+\/\d+)?)\s*('|"|ft\b|in\b)?\s+([\d,]+)$/i;
   function pdfListLines(textLines){
@@ -5857,7 +5876,7 @@
       var s = raw.trim().replace(/\s+/g,' ');
       if(!s) return;
       var h = LIST_SIZE_RE.exec(s);
-      if(h){ cur = { t:impNum(h[1]), w:Number(h[2]), kind:normKind(h[3]), label:s }; return; }
+      if(h){ cur = { t:impNum(h[1]), w:impNum(h[2]), kind:normKind(h[3]), label:s }; return; }
       var lv = LIST_LVL_RE.exec(s);
       if(lv){ cur = { t:1.75, w:impNum(lv[1]), kind:'LVL', label:s }; return; }
       var m = LIST_ITEM_RE.exec(s);
@@ -6025,7 +6044,7 @@
       pdfText(file).then(function(text){
         if(impMode!==mode) return;
         // Supplier orders put everything on one line; material lists put the size above. Use whichever reads more.
-        var orderLines = pdfToLines(text), listLines = pdfListLines(text);
+        var orderLines = pdfToLines(text), listLines = pdfListLines(text.cols || text);
         var lines = listLines.length > orderLines.length ? listLines : orderLines;
         if(!lines.length) return impFail("Couldn't find any lumber lines in this PDF. It needs lines with a size like 2x4, a length and a quantity. Scanned or photographed PDFs can't be read, only ones made by a computer.");
         impPlan = mode==='stock' ? planStock(lines) : planBill(lines);
