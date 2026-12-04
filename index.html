@@ -4431,6 +4431,7 @@
   var mapUrls = {};
   function mapImgUrl(m){
     if(mapUrls[m.id]) return Promise.resolve(mapUrls[m.id]);
+    if(m.building) return Promise.resolve(mapUrls[m.id] = URL.createObjectURL(new Blob([buildingDrawing(m.building).svg], { type:'image/svg+xml' })));
     return photoGet('map_'+m.id).then(function(blob){ return blob ? (mapUrls[m.id] = URL.createObjectURL(blob)) : null; });
   }
   var mapBay = null, roomFilling = {};
@@ -4499,9 +4500,10 @@
     $('map-area').hidden = !m;
     $('map-empty').innerHTML = m ? '' : '<div class="card"><div class="empty"><div class="big">'+(lu ? 'No lumber map yet' : 'No hardware map yet')+'</div><div>'+
       (admin ? (lu ? 'Upload a picture or PDF of the yard or lumber racks, then mark the spots where each size is kept.' : 'Draw your hardware room from its measurements, or upload a picture of the layout.') : 'An admin sets up the map.')+'</div>'+
-      (admin ? '<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:16px;">'+(lu ? '' : '<button class="btn primary" id="map-room-btn">Draw the hardware room</button>')+'<button class="btn'+(lu ? ' primary' : '')+'" id="map-add-btn">Upload a picture</button></div>' : '')+'</div></div>';
+      (admin ? '<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:16px;">'+(lu ? '<button class="btn primary" id="map-shop-btn">Draw the shop</button>' :'<button class="btn primary" id="map-room-btn">Draw the hardware room</button>')+'<button class="btn" id="map-add-btn">Upload a picture</button></div>' : '')+'</div></div>';
     if(!m){
       if($('map-room-btn')) $('map-room-btn').addEventListener('click', function(){ addRoomMap(HW_ROOM); });
+      if($('map-shop-btn')) $('map-shop-btn').addEventListener('click', function(){ addBuildingMap(SHOP); });
       if($('map-add-btn')) $('map-add-btn').addEventListener('click', function(){ openMapEdit(null); });
       renderMapResults();
       return;
@@ -4840,7 +4842,7 @@
     $('me-save').disabled = true;
     mapPicture(mapFile).then(function(p){
       if(!m){ m = { id:uid('map'), name:name, spots:[], kind:mapKind }; maps.push(m); }
-      m.name = name; m.w = p.w; m.h = p.h;
+      m.name = name; m.w = p.w; m.h = p.h; delete m.building;
       if(mapUrls[m.id]){ URL.revokeObjectURL(mapUrls[m.id]); delete mapUrls[m.id]; }
       mapId = m.id;
       return photoPut('map_'+m.id, p.blob).then(done);
@@ -4921,6 +4923,49 @@
     svg.push(t(pad + W - 4, pad + H + 34, 'Bays '+r.bayLen+'′ × '+r.bayDepth+'′, '+r.shelves+' shelves each'+(r.sections>1 ? ', '+r.sections+' sections per shelf' : ''), 18, 400, '#8E958A', 'end'));
     var w = W+pad*2, h = H+pad*2;
     return { svg:'<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'" viewBox="0 0 '+w+' '+h+'">'+svg.join('')+'</svg>', w:w, h:h, spots:spots };
+  }
+  /* ---------- a building drawn to scale for the Lumber map (the shop with its lean-to) ---------- */
+  // Each device draws the picture from these measurements, so nothing needs uploading
+  var SHOP = { name:'Shop', len:100, depth:48, lean:{ depth:6 } };
+  function buildingDrawing(b){
+    var px = 12, pad = 90, W = b.len*px, H = b.depth*px, L = b.lean ? b.lean.depth*px : 0;
+    var t = function(x, y, s, size, weight, fill, anchor){ return '<text x="'+x+'" y="'+y+'" font-family="Arial, sans-serif" font-size="'+size+'" font-weight="'+(weight||400)+'" fill="'+(fill||'#1F2420')+'" text-anchor="'+(anchor||'middle')+'">'+s+'</text>'; };
+    var w = W + pad*2, h = H + L + pad*2, svg = [];
+    svg.push('<rect x="0" y="0" width="'+w+'" height="'+h+'" fill="#ffffff"/>');
+    // a faint 10-foot grid inside, to help place spots
+    var grid = [];
+    for(var gx=10; gx<b.len; gx+=10) grid.push('<line x1="'+(pad+gx*px)+'" y1="'+pad+'" x2="'+(pad+gx*px)+'" y2="'+(pad+H+L)+'"/>');
+    for(var gy=10; gy<b.depth; gy+=10) grid.push('<line x1="'+pad+'" y1="'+(pad+gy*px)+'" x2="'+(pad+W)+'" y2="'+(pad+gy*px)+'"/>');
+    svg.push('<rect x="'+pad+'" y="'+pad+'" width="'+W+'" height="'+H+'" fill="#F4F1E8"/>');
+    if(L) svg.push('<rect x="'+pad+'" y="'+(pad+H)+'" width="'+W+'" height="'+L+'" fill="#EAE3CF"/>');
+    svg.push('<g stroke="#C9C2AE" stroke-width="1.5" stroke-dasharray="4 6">'+grid.join('')+'</g>');
+    svg.push('<rect x="'+pad+'" y="'+pad+'" width="'+W+'" height="'+H+'" fill="none" stroke="#1F2420" stroke-width="6"/>');
+    if(L) svg.push('<rect x="'+pad+'" y="'+(pad+H)+'" width="'+W+'" height="'+L+'" fill="none" stroke="#1F2420" stroke-width="4"/>');
+    svg.push(t(pad + W/2, pad + H/2 - 6, esc(b.name), 44, 700, '#244A2E'));
+    svg.push(t(pad + W/2, pad + H/2 + 34, b.depth+'′ × '+b.len+'′', 26, 400, '#5D6459'));
+    if(L) svg.push(t(pad + W/2, pad + H + L/2 + 9, 'Lean-to · '+b.lean.depth+'′ × '+b.len+'′', 24, 700, '#5D6459'));
+    // feet along the top, every 10'
+    for(var f=0; f<=b.len; f+=10){
+      svg.push('<line x1="'+(pad+f*px)+'" y1="'+(pad-22)+'" x2="'+(pad+f*px)+'" y2="'+(pad-8)+'" stroke="#8E958A" stroke-width="2"/>');
+      svg.push(t(pad+f*px, pad-30, f+'′', 16, 400, '#8E958A'));
+    }
+    svg.push('<line x1="'+pad+'" y1="'+(pad-15)+'" x2="'+(pad+W)+'" y2="'+(pad-15)+'" stroke="#8E958A" stroke-width="2"/>');
+    svg.push(t(pad + W/2, pad - 58, b.len+'′', 22, 700, '#5D6459'));
+    // depth of the shop and the lean-to down the left side
+    var side = function(y0, y1, label){
+      var x = pad - 30, my = (y0 + y1)/2;
+      return '<line x1="'+x+'" y1="'+y0+'" x2="'+x+'" y2="'+y1+'" stroke="#8E958A" stroke-width="2"/>'+
+        '<line x1="'+(x-8)+'" y1="'+y0+'" x2="'+(x+8)+'" y2="'+y0+'" stroke="#8E958A" stroke-width="2"/><line x1="'+(x-8)+'" y1="'+y1+'" x2="'+(x+8)+'" y2="'+y1+'" stroke="#8E958A" stroke-width="2"/>'+
+        '<text x="'+(x-14)+'" y="'+my+'" font-family="Arial, sans-serif" font-size="20" font-weight="700" fill="#5D6459" text-anchor="middle" transform="rotate(-90 '+(x-14)+' '+my+')">'+label+'</text>';
+    };
+    svg.push(side(pad, pad+H, b.depth+'′'));
+    if(L) svg.push(side(pad+H, pad+H+L, b.lean.depth+'′'));
+    return { svg:'<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'" viewBox="0 0 '+w+' '+h+'">'+svg.join('')+'</svg>', w:w, h:h };
+  }
+  function addBuildingMap(b){
+    var d = buildingDrawing(b), m = { id:uid('map'), name:b.name, w:d.w, h:d.h, spots:[], building:b, kind:'lu' };
+    maps.push(m); mapId = m.id; saveMaps(); renderMap();
+    toast('Drew the '+b.name+'. Tap Edit spots, then tap the map to mark where lumber is kept.');
   }
   function addRoomMap(r){
     var d = roomDrawing(r), m = { id:uid('map'), name:r.name, w:d.w, h:d.h, spots:d.spots, room:r, kind:'hw' };
