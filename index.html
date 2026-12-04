@@ -670,7 +670,8 @@
     </div>
     <div class="more-menu" id="more-menu" role="menu" hidden>
 
-      <button role="menuitem" data-go="map"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/></svg>Map</button>
+      <button role="menuitem" data-go="lumbermap"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/></svg>Lumber map</button>
+      <button role="menuitem" data-go="map"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/></svg>Hardware map</button>
       <button role="menuitem" data-go="customers"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6"/><path d="M16 5a3.5 3.5 0 0 1 0 6.5M18 14.5c2 .8 3 2.8 3 5.5"/></svg>Customers</button>
       <button role="menuitem" data-go="accounts"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg>Accounts</button>
     </div>
@@ -699,7 +700,8 @@
   <nav class="subnav" id="inv-subnav" hidden>
     <button data-go="inventory">Lumber</button>
     <button data-go="hardware">Hardware<span class="tab-count" id="hw-low-count" hidden></span></button>
-    <button data-go="map">Map</button>
+    <button data-go="lumbermap">Lumber map</button>
+    <button data-go="map">Hardware map</button>
   </nav>
 
   <!-- HOME -->
@@ -808,6 +810,7 @@
       <div class="seg-tabs" id="map-tabs"></div>
       <button class="btn toggle" id="map-edit-toggle">Edit spots</button>
       <button class="btn" id="map-manage">Map settings</button>
+      <button class="btn" id="map-add-more">Add another map</button>
     </div>
     <div id="map-results"></div>
     <div id="map-area">
@@ -1757,8 +1760,8 @@
   var USERNAME_RULE = 'Username must be 3 to 30 characters: letters, numbers, dot, dash, or underscore.';
   var PASS_RULE = 'Password must be at least 6 characters.';
   var NET_RULE = 'This needs an internet connection. Try again when you have signal.';
-  var ROLE_VIEWS = { admin:['home','jobs','job','inventory','hardware','map','bill','review','backorders','returns','customers','accounts'],
-    user:['home','jobs','job','bill','review','backorders','map','customers'] };
+  var ROLE_VIEWS = { admin:['home','jobs','job','inventory','hardware','map','lumbermap','bill','review','backorders','returns','customers','accounts'],
+    user:['home','jobs','job','bill','review','backorders','map','lumbermap','customers'] };
   function can(view){ return !!session && ROLE_VIEWS[session.role].indexOf(view)>-1; }
   function normUser(x){ return String(x||'').trim().toLowerCase(); }
   function validUsername(x){ return /^[a-z0-9._-]{3,30}$/.test(normUser(x)); }
@@ -1829,9 +1832,11 @@
   }
   // Which main tab lights up for each page
   var TAB_OF = { home:'home', jobs:'jobs', job:'jobs', bill:'bill', review:'bill', backorders:'bill',
-    inventory:'inventory', hardware:'inventory', map:'inventory', returns:'returns', customers:'more', accounts:'more' };
+    inventory:'inventory', hardware:'inventory', map:'inventory', lumbermap:'inventory', returns:'returns', customers:'more', accounts:'more' };
   // User accounts have no Inventory tab, so their Map sits under More
-  function tabOf(view){ return view==='map' && !can('inventory') ? 'more' : TAB_OF[view]; }
+  function tabOf(view){ return isMapView(view) && !can('inventory') ? 'more' : TAB_OF[view]; }
+  // Lumber map and Hardware map share one page; mapKind says which maps it shows
+  function isMapView(v){ return v==='map' || v==='lumbermap'; }
   var currentView = 'home';
   function go(view){
     if(!can(view)) return;
@@ -1839,14 +1844,18 @@
     if(currentView==='job' && view!=='job') closeJob();
     currentView = view;
     document.querySelectorAll('.tab-btn').forEach(function(b){ b.classList.toggle('active', b.dataset.view===tabOf(view)); });
-    document.querySelectorAll('.view').forEach(function(v){ v.classList.toggle('active', v.id==='view-'+view); });
+    document.querySelectorAll('.view').forEach(function(v){ v.classList.toggle('active', v.id==='view-'+(view==='lumbermap' ? 'map' : view)); });
     ['bill','inv'].forEach(function(k){
       var nav = $(k+'-subnav');
       nav.hidden = tabOf(view)!==(k==='inv' ? 'inventory' : 'bill');
       nav.querySelectorAll('[data-go]').forEach(function(b){ b.classList.toggle('active', b.dataset.go===view); });
     });
     if(view==='hardware') renderHardware();
-    if(view==='map') renderMap();
+    if(isMapView(view)){
+      var k = view==='lumbermap' ? 'lu' : 'hw';
+      if(k!==mapKind){ mapKind = k; mapEditing = false; mapSearch = ''; $('map-search').value = ''; }
+      renderMap();
+    }
     window.scrollTo(0, 0);
     if(view==='home') renderHome();
     if(view==='jobs') renderJobs();
@@ -4379,11 +4388,15 @@
     showSpot(c.dataset.spot);
   }, true);
   // Drawn rooms (the hardware room) hold hardware only; lumber can go on picture maps like the yard
-  function hwOnlyMap(m){ return !!(m && mapRoom(m)); }
+  // Each map is a Hardware map (holds hardware only) or a Lumber map (holds lumber only). Drawn rooms are hardware.
+  function hwOnlyMap(m){ return !!m && (m.kind ? m.kind==='hw' : !!mapRoom(m)); }
+  function luOnlyMap(m){ return !!m && !hwOnlyMap(m); }
+  var mapKind = 'hw';
+  function kindMaps(){ return maps.filter(function(m){ return mapKind==='hw' ? hwOnlyMap(m) : luOnlyMap(m); }); }
   function itemsAt(spotId){
-    var sp = spotById(spotId), noLumber = sp && hwOnlyMap(sp.map);
+    var sp = spotById(spotId), noLumber = sp && hwOnlyMap(sp.map), noHw = sp && luOnlyMap(sp.map);
     return stock.filter(function(i){ return !noLumber && (i.spots||[]).indexOf(spotId)>-1; }).sort(bySize).map(function(i){ return { kind:'lu', item:i }; })
-      .concat(hardware.filter(function(h){ return (h.spots||[]).indexOf(spotId)>-1; }).sort(hwSort).map(function(h){ return { kind:'hw', item:h }; }));
+      .concat(hardware.filter(function(h){ return !noHw && (h.spots||[]).indexOf(spotId)>-1; }).sort(hwSort).map(function(h){ return { kind:'hw', item:h }; }));
   }
 
   /* ---------- "Stored at" picker on an item ---------- */
@@ -4398,13 +4411,13 @@
     var chips = sel.map(function(id){ var s = spotById(id); return '<span class="loc-chip">'+esc(spotName(s))+'<b data-rm="'+id+'" role="button" aria-label="Remove">×</b></span>'; }).join('');
     var lumberPick = cid==='f-spots';
     var opts = maps.map(function(m){
-      if(lumberPick && hwOnlyMap(m)) return '';
+      if(lumberPick ? hwOnlyMap(m) : luOnlyMap(m)) return '';
       var left = m.spots.filter(function(s){ return sel.indexOf(s.id)<0; }).slice().sort(function(x, y){ return (x.bay||0)-(y.bay||0) || (x.shelf||0)-(y.shelf||0) || (x.sec||0)-(y.sec||0); });
       return left.length ? '<optgroup label="'+esc(m.name)+'">'+left.map(function(s){ return '<option value="'+s.id+'">'+esc(s.name)+'</option>'; }).join('')+'</optgroup>' : '';
     }).join('');
     el.innerHTML = chips + (opts
       ? '<select aria-label="Add a location"><option value="">'+(sel.length ? 'Add another spot…' : 'Pick a spot on the map…')+'</option>'+opts+'</select>'
-      : '<span class="meta">'+(lumberPick && maps.length ? 'The hardware room is for hardware only. Upload a picture of the yard under Inventory › Map to mark where lumber is kept.' : 'Set up a map under Inventory › Map to mark where things are kept.')+'</span>');
+      : '<span class="meta">'+(lumberPick ? 'Set up a lumber map under Inventory › Lumber map to mark where lumber is kept.' : 'Set up a hardware map under Inventory › Hardware map to mark where hardware is kept.')+'</span>');
     el.querySelectorAll('[data-rm]').forEach(function(b){ b.addEventListener('click', function(){ spotPicks[cid] = sel.filter(function(x){ return x!==b.dataset.rm; }); drawSpotPick(cid); }); });
     var s = el.querySelector('select');
     if(s) s.addEventListener('change', function(){ if(s.value){ sel.push(s.value); drawSpotPick(cid); } });
@@ -4463,10 +4476,10 @@
     photoPut('map_'+m.id, new Blob([d.svg], { type:'image/svg+xml' })).then(function(){
       if(mapUrls[m.id]){ URL.revokeObjectURL(mapUrls[m.id]); delete mapUrls[m.id]; }
       delete roomFilling[m.id];
-      if(currentView==='map') renderMap();
+      if(isMapView(currentView)) renderMap();
     }, function(){ delete roomFilling[m.id]; });
   }
-  function curMap(){ return maps.find(function(m){ return m.id===mapId; }) || maps[0] || null; }
+  function curMap(){ var list = kindMaps(); return list.find(function(m){ return m.id===mapId; }) || list[0] || null; }
   function saveMaps(){ save(KEYS.maps, maps); }
 
   function renderMap(){
@@ -4475,15 +4488,18 @@
     var m = curMap();
     mapId = m ? m.id : null;
     $('map-edit-toggle').hidden = !admin || !m;
-    $('map-search').placeholder = maps.length && maps.every(hwOnlyMap) ? 'Find hardware, like LUS28 or 16d' : 'Find lumber or hardware, like 2×6×12 or LUS28';
+    var list = kindMaps(), lu = mapKind==='lu';
+    $('map-search').placeholder = lu ? 'Find lumber, like 2x6x12' : 'Find hardware, like LUS28 or 16d';
     $('map-manage').hidden = !admin;
     $('map-manage').textContent = m ? 'Map settings' : 'Add a map';
-    $('map-tabs').hidden = maps.length<2;
-    $('map-tabs').innerHTML = maps.map(function(x){ return '<button data-map="'+x.id+'"'+(x.id===mapId ? ' class="active"' : '')+'>'+esc(x.name)+'</button>'; }).join('');
+    $('map-manage').hidden = !admin || !m;
+    $('map-add-more').hidden = !admin || !m;
+    $('map-tabs').hidden = list.length<2;
+    $('map-tabs').innerHTML = list.map(function(x){ return '<button data-map="'+x.id+'"'+(x.id===mapId ? ' class="active"' : '')+'>'+esc(x.name)+'</button>'; }).join('');
     $('map-area').hidden = !m;
-    $('map-empty').innerHTML = m ? '' : '<div class="card"><div class="empty"><div class="big">No map yet</div><div>'+
-      (admin ? 'Draw your hardware room from its measurements, or upload a picture of any layout, like the yard.' : 'An admin sets up the map.')+'</div>'+
-      (admin ? '<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:16px;"><button class="btn primary" id="map-room-btn">Draw the hardware room</button><button class="btn" id="map-add-btn">Upload a picture</button></div>' : '')+'</div></div>';
+    $('map-empty').innerHTML = m ? '' : '<div class="card"><div class="empty"><div class="big">'+(lu ? 'No lumber map yet' : 'No hardware map yet')+'</div><div>'+
+      (admin ? (lu ? 'Upload a picture or PDF of the yard or lumber racks, then mark the spots where each size is kept.' : 'Draw your hardware room from its measurements, or upload a picture of the layout.') : 'An admin sets up the map.')+'</div>'+
+      (admin ? '<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:16px;">'+(lu ? '' : '<button class="btn primary" id="map-room-btn">Draw the hardware room</button>')+'<button class="btn'+(lu ? ' primary' : '')+'" id="map-add-btn">Upload a picture</button></div>' : '')+'</div></div>';
     if(!m){
       if($('map-room-btn')) $('map-room-btn').addEventListener('click', function(){ addRoomMap(HW_ROOM); });
       if($('map-add-btn')) $('map-add-btn').addEventListener('click', function(){ openMapEdit(null); });
@@ -4536,9 +4552,10 @@
     if(admin){
       var hwOnly = hwOnlyMap(m);
       var lu = hwOnly ? [] : stock.filter(function(i){ return (i.spots||[]).indexOf(s.id)<0; }).sort(bySize);
-      var hw = hardware.filter(function(h){ return (h.spots||[]).indexOf(s.id)<0; }).sort(hwSort);
-      addOpts = '<div class="spot-new"><button class="btn primary" id="spot-new-hw">+ New hardware here</button>'+(hwOnly ? '' : '<button class="btn" id="spot-new-lu">+ New lumber here</button>')+'</div>'+
-        '<div class="spot-pick" style="margin-top:8px;"><select id="spot-add"><option value="">'+(hwOnly ? 'Move hardware already in inventory here…' : 'Move an item already in inventory here…')+'</option>'+
+      var luOnly = luOnlyMap(m);
+      var hw = luOnly ? [] : hardware.filter(function(h){ return (h.spots||[]).indexOf(s.id)<0; }).sort(hwSort);
+      addOpts = '<div class="spot-new">'+(luOnly ? '' : '<button class="btn primary" id="spot-new-hw">+ New hardware here</button>')+(hwOnly ? '' : '<button class="btn'+(luOnly ? ' primary' : '')+'" id="spot-new-lu">+ New lumber here</button>')+'</div>'+
+        '<div class="spot-pick" style="margin-top:8px;"><select id="spot-add"><option value="">'+(hwOnly ? 'Move hardware already in inventory here…' : 'Move lumber already in inventory here…')+'</option>'+
         (hw.length ? '<optgroup label="Hardware">'+hw.map(function(h){ return '<option value="hw:'+h.id+'">'+esc(hwLabel(h))+'</option>'; }).join('')+'</optgroup>' : '')+
         (lu.length ? '<optgroup label="Lumber">'+lu.map(function(i){ return '<option value="lu:'+i.id+'">'+esc(dims(i))+'</option>'; }).join('')+'</optgroup>' : '')+
       '</select></div>';
@@ -4631,9 +4648,9 @@
     mapHits = {};
     if(!q){ el.innerHTML = ''; return; }
     var qs = q.replace(/\s+/g,'');
-    var lumberMaps = maps.some(function(m){ return !hwOnlyMap(m); });
+    var lumberMaps = mapKind==='lu';
     var hits = stock.filter(function(i){ return lumberMaps && (sizeHay(i).indexOf(q)>-1 || sizeHay(i).indexOf(qs)>-1); }).sort(bySize).map(function(i){ return { label:dims(i), mono:true, item:i, qty:qtyText(i.bunkSize, i.quantity) }; })
-      .concat(hardware.filter(function(h){ return hwHay(h).indexOf(q)>-1; }).sort(hwSort).map(function(h){ return { label:hwLabel(h), item:h, qty:unitText(h.unit, h.quantity) }; }));
+      .concat(hardware.filter(function(h){ return !lumberMaps && hwHay(h).indexOf(q)>-1; }).sort(hwSort).map(function(h){ return { label:hwLabel(h), item:h, qty:unitText(h.unit, h.quantity) }; }));
     hits.forEach(function(r){ (r.item.spots||[]).forEach(function(id){ mapHits[id] = true; }); });
     el.className = 'map-results';
     el.innerHTML = hits.slice(0, 12).map(function(r){
@@ -4644,7 +4661,7 @@
     // show the map that has the most hits
     var m = curMap();
     if(m && !m.spots.some(function(s){ return mapHits[s.id]; })){
-      var other = maps.find(function(x){ return x.spots.some(function(s){ return mapHits[s.id]; }); });
+      var other = kindMaps().find(function(x){ return x.spots.some(function(s){ return mapHits[s.id]; }); });
       if(other){ mapId = other.id; renderMap(); }
     }
   }
@@ -4652,6 +4669,7 @@
   $('map-tabs').addEventListener('click', function(e){ var b = e.target.closest('[data-map]'); if(b){ mapId = b.dataset.map; mapSel = null; mapBay = null; renderMap(); } });
   $('map-edit-toggle').addEventListener('click', function(){ mapEditing = !mapEditing; renderMap(); });
   $('map-manage').addEventListener('click', function(){ openMapEdit(curMap()); });
+  $('map-add-more').addEventListener('click', function(){ openMapEdit(null); });
   function setMapZoom(dir){
     var v = $('map-viewer');
     var cx = (v.scrollLeft + v.clientWidth/2) / v.scrollWidth, cy = (v.scrollTop + v.clientHeight/2) / v.scrollHeight;
@@ -4667,7 +4685,8 @@
     var s = spotById(id); if(!s) return;
     mapId = s.map.id; mapSel = id; mapEditing = false;
     mapRoom(s.map); var sp = s.map.spots.find(function(x){ return x.id===id; }); mapBay = sp && sp.bay ? sp.bay : null;
-    go('map');
+    mapKind = hwOnlyMap(s.map) ? 'hw' : 'lu';
+    go(mapKind==='hw' ? 'map' : 'lumbermap');
     setTimeout(function(){
       var pin = document.querySelector('.pin[data-pin="'+id+'"]') || document.querySelector('.bay-sec[data-shelf="'+id+'"]');
       if(pin) pin.scrollIntoView({ block:'center', inline:'center' });
@@ -4773,7 +4792,7 @@
   var mapEditId = null, mapFile = null;
   function openMapEdit(m){
     mapEditId = m ? m.id : null; mapFile = null;
-    $('mapedit-title').textContent = m ? 'Map settings' : 'Add a map';
+    $('mapedit-title').textContent = m ? 'Map settings' : (mapKind==='lu' ? 'Add a lumber map' : 'Add a hardware map');
     $('me-name').value = m ? m.name : '';
     $('me-file').value = '';
     $('me-file-name').textContent = m ? 'Choose a new picture to replace it (optional)' : 'Choose a picture or PDF';
@@ -4820,7 +4839,7 @@
     if(!mapFile){ m.name = name; return done(); }
     $('me-save').disabled = true;
     mapPicture(mapFile).then(function(p){
-      if(!m){ m = { id:uid('map'), name:name, spots:[] }; maps.push(m); }
+      if(!m){ m = { id:uid('map'), name:name, spots:[], kind:mapKind }; maps.push(m); }
       m.name = name; m.w = p.w; m.h = p.h;
       if(mapUrls[m.id]){ URL.revokeObjectURL(mapUrls[m.id]); delete mapUrls[m.id]; }
       mapId = m.id;
@@ -4904,7 +4923,7 @@
     return { svg:'<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'" viewBox="0 0 '+w+' '+h+'">'+svg.join('')+'</svg>', w:w, h:h, spots:spots };
   }
   function addRoomMap(r){
-    var d = roomDrawing(r), m = { id:uid('map'), name:r.name, w:d.w, h:d.h, spots:d.spots, room:r };
+    var d = roomDrawing(r), m = { id:uid('map'), name:r.name, w:d.w, h:d.h, spots:d.spots, room:r, kind:'hw' };
     photoPut('map_'+m.id, new Blob([d.svg], { type:'image/svg+xml' })).then(function(){
       maps.push(m); mapId = m.id; saveMaps(); renderMap();
       toast('Drew the '+r.name+'. Tap a bay to see its shelves from the front.');
@@ -5601,7 +5620,7 @@
     if(can('inventory')) renderInventory();
     syncHwCart(); renderPicker(); renderHwPicker(); renderCart(); renderCustomers(); renderCustSelect();
     if(currentView==='hardware') renderHardware();
-    if(currentView==='map') renderMap();
+    if(isMapView(currentView)) renderMap();
     var hwLowN = hardware.filter(isLow).length; $('hw-low-count').textContent = hwLowN || ''; $('hw-low-count').hidden = !hwLowN;
     if(can('returns')) renderReturns();
     if(can('accounts')) renderAccounts();
