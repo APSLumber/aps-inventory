@@ -440,7 +440,11 @@
   .pin.blk.hit{outline:4px solid var(--rust);outline-offset:-1px;animation:baypulse 1.1s ease-in-out infinite;}
   .editing .pin.blk{outline:2px dashed var(--green);outline-offset:-3px;}
   /* "Stored at" map picker in the lumber form */
-  .spot-pick > .pick-maps,.spot-pick > .pick-scroll,.spot-pick > .meta{flex:0 0 100%;min-width:0;}
+  .spot-pick > .pick-maps,.spot-pick > .pick-scroll,.spot-pick > .meta,.spot-pick > .bay-pick{flex:0 0 100%;min-width:0;}
+  .bay-pick{margin-top:10px;}
+  .bay-pick .bay-head{margin-bottom:8px;}
+  .bay-pick .bay-sec{min-height:70px;}
+  .bay-pick .bay-sec.sel .bay-letter{color:var(--ink);}
   .pick-maps{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 8px;}
   .pick-scroll{overflow:auto;border:1px solid var(--line2);border-radius:8px;background:#fff;max-height:420px;}
   .pick-stage{position:relative;width:max(100%, 680px);}
@@ -4725,12 +4729,13 @@
   }
 
   /* ---------- "Stored at" picker on an item ---------- */
-  var spotPicks = {}, spotPickMap = {};
+  var spotPicks = {}, spotPickMap = {}, spotPickBay = {};
   function renderSpotPick(cid, ids){
     spotPicks[cid] = (ids||[]).filter(function(id){ return spotById(id); });
     // lumber: open the map of the building it is already in, otherwise wait for a building to be picked
     var first = spotPicks[cid][0] && spotById(spotPicks[cid][0]);
     spotPickMap[cid] = first ? first.map.id : null;
+    spotPickBay[cid] = first && first.bay || null;
     drawSpotPick(cid);
   }
   function pickedSpots(cid){ return (spotPicks[cid]||[]).slice(); }
@@ -4739,6 +4744,7 @@
     var chips = sel.map(function(id){ var s = spotById(id); return '<span class="loc-chip">'+esc(spotName(s))+'<b data-rm="'+id+'" role="button" aria-label="Remove">×</b></span>'; }).join('');
     var lumberPick = cid==='f-spots';
     if(lumberPick && maps.some(luOnlyMap)) return drawMapPick(cid, el, sel, chips);
+    if(!lumberPick && maps.some(hwOnlyMap)) return drawHwPick(cid, el, sel, chips);
     var opts = maps.map(function(m){
       if(lumberPick ? hwOnlyMap(m) : luOnlyMap(m)) return '';
       var left = m.spots.filter(function(s){ return sel.indexOf(s.id)<0; }).slice().sort(function(x, y){ return (x.bay||0)-(y.bay||0) || (x.shelf||0)-(y.shelf||0) || (x.sec||0)-(y.sec||0); });
@@ -4777,6 +4783,72 @@
         var again = el.querySelector('.pick-scroll'); if(again){ again.scrollLeft = sx; again.scrollTop = sy; }
       });
     });
+    var img = el.querySelector('.pick-stage img');
+    if(img) mapImgUrl(m).then(function(url){ if(url) img.src = url; else img.alt = 'The map picture is not on this device.'; });
+  }
+
+  // Hardware "Stored at": tap a bay on the hardware room drawing, then the shelf and section in that bay's front view.
+  // Tap a section again to take it off. A hardware map that is a picture shows its spots to tap instead.
+  function drawHwPick(cid, el, sel, chips){
+    var list = maps.filter(hwOnlyMap);
+    var m = list.find(function(x){ return x.id===spotPickMap[cid]; }) || (list.length===1 ? list[0] : null);
+    var room = m && mapRoom(m), geo = room && roomBays(room), bayN = spotPickBay[cid];
+    if(geo && !geo.bays.some(function(b){ return b.n===bayN; })) bayN = null;
+    var html = chips + (list.length>1 ? '<div class="pick-maps">'+list.map(function(x){ return '<button type="button" class="btn sm'+(m && x.id===m.id ? ' primary' : '')+'" data-pickmap="'+x.id+'">'+esc(x.name)+'</button>'; }).join('')+'</div>' : '');
+    if(!m) html += '<div class="meta" style="margin:0;">Pick the map it is stored on.</div>';
+    else if(geo){
+      var inBay = function(n){ return m.spots.filter(function(x){ return x.bay===n && sel.indexOf(x.id)>-1; }).length; };
+      html += '<div class="meta" style="margin:6px 0;">'+(bayN ? 'Bay '+bayN+' is open below. Tap another bay to switch.' : '1. Tap the bay it is in.')+'</div>'+
+        '<div class="pick-scroll"><div class="pick-stage"><img alt="'+esc(m.name)+' map" draggable="false">'+
+        geo.bays.map(function(b){
+          var n = inBay(b.n);
+          return '<button type="button" class="bay-hit'+(bayN===b.n ? ' sel' : '')+'" data-pickbay="'+b.n+'" aria-label="Bay '+b.n+'" style="border:none;padding:0;background:'+(bayN===b.n ? '' : 'transparent')+';left:'+(b.x/geo.tw*100)+'%;top:'+(b.y/geo.th*100)+'%;width:'+(b.w/geo.tw*100)+'%;height:'+(b.h/geo.th*100)+'%;">'+
+            (n ? '<span class="bay-count">'+n+' picked</span>' : '')+'</button>';
+        }).join('')+'</div></div>';
+      if(bayN){
+        var secs = room.sections || 1, spots = m.spots.filter(function(x){ return x.bay===bayN; }), shelves = [];
+        spots.forEach(function(x){ if(shelves.indexOf(x.shelf)<0) shelves.push(x.shelf); });
+        shelves.sort(function(a, b){ return b - a; });
+        html += '<div class="bay-pick"><div class="bay-head"><div><h3 style="margin:0;">Bay '+bayN+'</h3><div class="meta">2. Tap the shelf and the place on it (front view from the aisle). Tap again to take it off.</div></div></div>'+
+          '<div class="bay-scroll"><div class="bay-rack">'+shelves.map(function(k){
+            var cells = [];
+            for(var c=1; c<=secs; c++){
+              var sp = spots.find(function(x){ return x.shelf===k && x.sec===c; });
+              if(!sp) continue;
+              var on = sel.indexOf(sp.id)>-1;
+              var here = itemsAt(sp.id).filter(function(e){ return e.kind==='hw'; }).map(function(e){ return '<span class="bay-box"><span class="bn">'+esc(e.item.part || e.item.name)+'</span></span>'; }).join('');
+              cells.push('<button type="button" class="bay-sec'+(on ? ' sel' : '')+'" data-pickspot="'+sp.id+'" aria-pressed="'+on+'" aria-label="'+esc(sp.name)+'">'+
+                '<span class="bay-letter">'+secLetter(c)+(on ? ' ✓' : '')+'</span><span class="bay-items">'+here+'</span></button>');
+            }
+            return '<div class="bay-shelf"><div class="bay-secs" style="grid-template-columns:repeat('+secs+',minmax(0,1fr));">'+cells.join('')+'</div><span class="bay-board">Shelf '+k+'</span></div>';
+          }).join('')+'</div></div></div>';
+      }
+    } else {
+      html += '<div class="meta" style="margin:6px 0;">Tap where it is stored. Tap again to take it off.'+(m.spots.length ? '' : ' This map has no spots yet: add them under Inventory › Hardware map › Edit spots.')+'</div>'+
+        '<div class="pick-scroll"><div class="pick-stage"><img alt="'+esc(m.name)+' map" draggable="false">'+
+        m.spots.map(function(s){
+          var on = sel.indexOf(s.id)>-1;
+          return '<button type="button" class="pick-pin'+(on ? ' on' : '')+'" data-pickspot="'+s.id+'" aria-pressed="'+on+'" style="left:'+(s.x*100)+'%;top:'+(s.y*100)+'%;">'+esc(s.name)+'</button>';
+        }).join('')+'</div></div>';
+    }
+    el.innerHTML = html;
+    var redraw = function(){
+      var keep = el.querySelector('.pick-scroll'), sx = keep ? keep.scrollLeft : 0, sy = keep ? keep.scrollTop : 0;
+      drawSpotPick(cid);
+      var again = el.querySelector('.pick-scroll'); if(again){ again.scrollLeft = sx; again.scrollTop = sy; }
+    };
+    el.querySelectorAll('[data-rm]').forEach(function(b){ b.addEventListener('click', function(){ spotPicks[cid] = sel.filter(function(x){ return x!==b.dataset.rm; }); redraw(); }); });
+    el.querySelectorAll('[data-pickmap]').forEach(function(b){ b.addEventListener('click', function(){ spotPickMap[cid] = b.dataset.pickmap; spotPickBay[cid] = null; drawSpotPick(cid); }); });
+    el.querySelectorAll('[data-pickbay]').forEach(function(b){ b.addEventListener('click', function(){
+      spotPickMap[cid] = m.id; spotPickBay[cid] = Number(b.dataset.pickbay); redraw();
+      var bp = el.querySelector('.bay-pick'); if(bp) bp.scrollIntoView({ block:'nearest', behavior:'smooth' });
+    }); });
+    el.querySelectorAll('[data-pickspot]').forEach(function(b){ b.addEventListener('click', function(){
+      var id = b.dataset.pickspot;
+      spotPickMap[cid] = m.id;
+      spotPicks[cid] = sel.indexOf(id)>-1 ? sel.filter(function(x){ return x!==id; }) : sel.concat(id);
+      redraw();
+    }); });
     var img = el.querySelector('.pick-stage img');
     if(img) mapImgUrl(m).then(function(url){ if(url) img.src = url; else img.alt = 'The map picture is not on this device.'; });
   }
@@ -5320,23 +5392,8 @@
   var SHOP2 = { name:'Shop', parts:[ { label:'Shop', x:30, y:42, w:96, h:56, main:true }, { label:'Addition', x:126, y:30, w:96, h:68, main:true } ],
     // 30' of outside lumber storage around the building, split into areas you can store lumber in
     yard:{ poly:[[0,12],[96,12],[96,0],[252,0],[252,128],[0,128]] },
-    blocks:[ { id:'y1', x:30, y:12, w:96, h:30, label:'Outside storage', sub:'top, by the shop · 30′', c:'yd', name:'Outside · top, by the shop' },
-      { id:'y2', x:126, y:0, w:96, h:30, label:'Outside storage', sub:'top, by the addition · 30′', c:'yd', name:'Outside · top, by the addition' },
-      { id:'y3', x:30, y:98, w:192, h:20, label:'Outside storage', sub:'bottom · first 20′', c:'yd', name:'Outside · bottom' },
-      // 20' to 30' out from the bottom of the building, the whole length, in 3 equal sections for job lumber
-      { id:'o1', x:30, y:118, w:64, h:10, label:'Outside job lumber 1', sub:'64′ × 10′', c:'jb', name:'Outside job lumber 1', named:true },
-      { id:'o2', x:94, y:118, w:64, h:10, label:'Outside job lumber 2', sub:'64′ × 10′', c:'jb', name:'Outside job lumber 2', named:true },
-      { id:'o3', x:158, y:118, w:64, h:10, label:'Outside job lumber 3', sub:'64′ × 10′', c:'jb', name:'Outside job lumber 3', named:true },
-      { id:'y4', x:0, y:42, w:30, h:56, label:'Outside', sub:'left end', c:'yd', name:'Outside · left end' },
-      { id:'y5', x:222, y:30, w:30, h:68, label:'Outside', sub:'right end', c:'yd', name:'Outside · right end' },
-      // inside the shop: racking 4' deep along the left wall, 30' down from the top-left corner (no bundle limit)
-      { id:'r1', x:30, y:42, w:4, h:30, label:'Racking', sub:'4′ × 30′', c:'rk', name:'Racking', named:true },
-      // in front of the racking: a 30' x 10' area for lumber set aside for jobs (no bundle limit)
-      { id:'j1', x:34, y:42, w:10, h:30, label:'Job lumber', sub:'10′ × 30′', c:'jb', name:'Job lumber · left wall', named:true },
-      // along the shop's bottom wall: 60' x 10' from where the shop meets the addition, running left, for job lumber
-      { id:'j2', x:66, y:88, w:60, h:10, label:'Job lumber', sub:'60′ × 10′', c:'jb', name:'Job lumber · bottom wall', named:true },
-      // in the addition: 80' x 12' along the bottom wall from the bottom-right corner, for odd lumber and job lumber (no bundle limit)
-      { id:'a1', x:142, y:86, w:80, h:12, label:'Odd & job lumber', sub:'80′ × 12′', c:'jb', name:'Odd & job lumber', named:true } ] };
+    // y = outside storage, j = job lumber, o = outside job lumber 20'-30' out, r1 = racking, a1-a16 = 5' x 10' sections in the addition from the bottom-right corner
+    blocks:[{"id":"y1","x":30,"y":12,"w":96,"h":30,"label":"Outside storage","sub":"top, by the shop · 30′","c":"yd","name":"Outside · top, by the shop"},{"id":"y2","x":126,"y":0,"w":96,"h":30,"label":"Outside storage","sub":"top, by the addition · 30′","c":"yd","name":"Outside · top, by the addition"},{"id":"y3","x":30,"y":98,"w":36,"h":20,"label":"Outside storage","sub":"bottom left","c":"yd","name":"Outside · bottom left"},{"id":"j2","x":66,"y":98,"w":60,"h":10,"label":"Job lumber","sub":"60′ × 10′","c":"jb","name":"Job lumber · outside bottom wall","named":true},{"id":"y6","x":66,"y":108,"w":60,"h":10,"label":"Outside storage","sub":"bottom middle","c":"yd","name":"Outside · bottom middle"},{"id":"y7","x":126,"y":98,"w":96,"h":20,"label":"Outside storage","sub":"bottom right","c":"yd","name":"Outside · bottom right"},{"id":"o1","x":30,"y":118,"w":64,"h":10,"label":"Outside job lumber 1","sub":"64′ × 10′","c":"jb","name":"Outside job lumber 1","named":true},{"id":"o2","x":94,"y":118,"w":64,"h":10,"label":"Outside job lumber 2","sub":"64′ × 10′","c":"jb","name":"Outside job lumber 2","named":true},{"id":"o3","x":158,"y":118,"w":64,"h":10,"label":"Outside job lumber 3","sub":"64′ × 10′","c":"jb","name":"Outside job lumber 3","named":true},{"id":"y4","x":0,"y":42,"w":30,"h":56,"label":"Outside","sub":"left end","c":"yd","name":"Outside · left end"},{"id":"y5","x":222,"y":30,"w":30,"h":68,"label":"Outside","sub":"right end","c":"yd","name":"Outside · right end"},{"id":"r1","x":30,"y":42,"w":4,"h":30,"label":"Racking","sub":"4′ × 30′","c":"rk","name":"Racking","named":true},{"id":"j1","x":34,"y":42,"w":10,"h":30,"label":"Job lumber","sub":"10′ × 30′","c":"jb","name":"Job lumber · left wall","named":true},{"id":"a1","x":217,"y":88,"w":5,"h":10,"label":"A1","sub":"5′ × 10′","c":"jb","name":"Addition · A1","named":true},{"id":"a2","x":212,"y":88,"w":5,"h":10,"label":"A2","sub":"5′ × 10′","c":"jb","name":"Addition · A2","named":true},{"id":"a3","x":207,"y":88,"w":5,"h":10,"label":"A3","sub":"5′ × 10′","c":"jb","name":"Addition · A3","named":true},{"id":"a4","x":202,"y":88,"w":5,"h":10,"label":"A4","sub":"5′ × 10′","c":"jb","name":"Addition · A4","named":true},{"id":"a5","x":197,"y":88,"w":5,"h":10,"label":"A5","sub":"5′ × 10′","c":"jb","name":"Addition · A5","named":true},{"id":"a6","x":192,"y":88,"w":5,"h":10,"label":"A6","sub":"5′ × 10′","c":"jb","name":"Addition · A6","named":true},{"id":"a7","x":187,"y":88,"w":5,"h":10,"label":"A7","sub":"5′ × 10′","c":"jb","name":"Addition · A7","named":true},{"id":"a8","x":182,"y":88,"w":5,"h":10,"label":"A8","sub":"5′ × 10′","c":"jb","name":"Addition · A8","named":true},{"id":"a9","x":177,"y":88,"w":5,"h":10,"label":"A9","sub":"5′ × 10′","c":"jb","name":"Addition · A9","named":true},{"id":"a10","x":172,"y":88,"w":5,"h":10,"label":"A10","sub":"5′ × 10′","c":"jb","name":"Addition · A10","named":true},{"id":"a11","x":167,"y":88,"w":5,"h":10,"label":"A11","sub":"5′ × 10′","c":"jb","name":"Addition · A11","named":true},{"id":"a12","x":162,"y":88,"w":5,"h":10,"label":"A12","sub":"5′ × 10′","c":"jb","name":"Addition · A12","named":true},{"id":"a13","x":157,"y":88,"w":5,"h":10,"label":"A13","sub":"5′ × 10′","c":"jb","name":"Addition · A13","named":true},{"id":"a14","x":152,"y":88,"w":5,"h":10,"label":"A14","sub":"5′ × 10′","c":"jb","name":"Addition · A14","named":true},{"id":"a15","x":147,"y":88,"w":5,"h":10,"label":"A15","sub":"5′ × 10′","c":"jb","name":"Addition · A15","named":true},{"id":"a16","x":142,"y":88,"w":5,"h":10,"label":"A16","sub":"5′ × 10′","c":"jb","name":"Addition · A16","named":true}] };
   // drawings made before buildings had sections: a shop with an optional lean-to along its bottom
   function buildingParts(b){
     if(b.parts) return b;
