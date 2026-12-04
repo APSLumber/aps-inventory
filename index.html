@@ -1397,8 +1397,8 @@
      copy (localStorage) so it opens with no signal; changes wait in an outbox and go up as soon as there is signal.
      Other people's changes arrive live and are merged in.
   ===================================================== */
-  var SB_URL = 'https://NEWPROJECT.supabase.co';   // APS Inventory's own Supabase project (set at setup)
-  var SB_KEY = 'NEWKEY';   // public key; the database only answers signed-in staff
+  var SB_URL = 'https://gbztjnglnvmsfwlcrgga.supabase.co';   // APS Inventory's own Supabase project (not the Lumber Tally's)
+  var SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdienRqbmdsbnZtc2Z3bGNyZ2dhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYzOTE2MDYsImV4cCI6MjExMTk2NzYwNn0.rNYEeA_qh5Cs8ADDDWQYNHkeLAnCasPprt6Zk_FTJK0';   // public key; the database only answers signed-in staff
   var EMAIL_DOMAIN = 'apsinventory.local';   // sign-ins are username + password; this hidden address never gets mail
   var SYNC_COLLS = ['stock','sales','cust','bo','review','jobs','hw','maps','seq'];
   function collOf(key){ for(var k in KEYS) if(KEYS[k]===key) return k; return null; }
