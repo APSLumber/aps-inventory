@@ -1140,14 +1140,19 @@
 <!-- Return part of a ticket to inventory -->
 <div class="overlay" id="ret-overlay">
   <div class="modal wide">
-    <div class="modal-head"><h2>Return items to inventory</h2><button id="ret-close" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+    <div class="modal-head"><h2>Return items</h2><button id="ret-close" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
     <div class="modal-body">
       <p class="imp-lead" id="ret-lead"></p>
       <div class="card" id="ret-lines"></div>
+      <div class="field" style="margin-top:14px;"><label>Where is it going?</label>
+        <div class="seg-tabs" id="ret-dest"><button type="button" data-d="shop" class="active">Back to the shop</button><button type="button" data-d="other">Other</button></div>
+        <div class="acct-note" id="ret-dest-hint" style="margin:6px 0 0;"></div>
+      </div>
+      <div class="field" id="ret-other-box" hidden><label for="ret-other">Where did it go?</label><input type="text" id="ret-other" placeholder="Another job, scrap, customer kept it…"></div>
       <div class="field"><label for="ret-note">Reason (optional)</label><input type="text" id="ret-note" placeholder="Extra, wrong length, damaged…"></div>
       <div class="form-err" id="ret-err"></div>
     </div>
-    <div class="modal-foot"><button class="btn" id="ret-cancel">Cancel</button><button class="btn primary" id="ret-save">Return to inventory</button></div>
+    <div class="modal-foot"><button class="btn" id="ret-cancel">Cancel</button><button class="btn primary" id="ret-save">Return to the shop</button></div>
   </div>
 </div>
 
@@ -3128,6 +3133,7 @@
       return '<div class="rt-row click" data-id="'+x.s.id+'">'+
         '<div class="num strong">'+esc(x.s.number)+'</div>'+
         '<div><div class="name">'+esc(x.s.customer)+'</div><div class="what">'+retText(x.r)+'</div>'+
+          '<div class="meta" style="margin:2px 0 0;">'+(x.r.dest==='other' ? '<span style="color:var(--rust);">Other: '+esc(x.r.where)+'</span>' : 'Back to the shop')+'</div>'+
           (x.r.note ? '<div class="meta" style="margin:2px 0 0;">'+esc(x.r.note)+'</div>' : '')+'</div>'+
         '<div class="meta rt-date" style="margin:0;">'+fmtDate(x.r.date)+'</div>'+
         '<div class="meta" style="margin:0;">'+(x.r.by ? 'by '+esc(x.r.by) : '')+'</div>'+
@@ -3143,7 +3149,7 @@
   function openReturn(){
     var s = sales.find(function(x){ return x.id===ticketSaleId; });
     if(!s || (!saleNet(s).pieces && !(s.hw||[]).some(lineNet))) return;
-    $('ret-lead').textContent = 'Ticket '+s.number+' for '+s.customer+'. Enter what came back. It goes back into inventory, and the ticket keeps a record of the return.';
+    $('ret-lead').textContent = 'Ticket '+s.number+' for '+s.customer+'. Enter what came back. Then pick where it is going.';
     $('ret-lines').innerHTML = s.lines.map(function(l, i){
       var n = lineNet(l), bs = Number(l.bunkSize)||0;
       if(!n) return '';
@@ -3175,9 +3181,23 @@
       });
     });
     $('ret-note').value = '';
+    $('ret-other').value = '';
+    setRetDest('shop');
     fclear('ret-err');
     $('ret-overlay').classList.add('open');
   }
+  // Back to the shop adds it to inventory; Other just records where it went
+  var retDest = 'shop';
+  function setRetDest(d){
+    retDest = d;
+    $('ret-dest').querySelectorAll('button').forEach(function(b){ b.classList.toggle('active', b.dataset.d===d); });
+    $('ret-other-box').hidden = d!=='other';
+    $('ret-dest-hint').textContent = d==='shop' ? 'It goes back into inventory.' : 'Inventory does not change. The ticket keeps a record of where it went.';
+    $('ret-save').textContent = d==='shop' ? 'Return to the shop' : 'Save return';
+  }
+  $('ret-dest').querySelectorAll('button').forEach(function(b){
+    b.addEventListener('click', function(){ setRetDest(b.dataset.d); if(b.dataset.d==='other') $('ret-other').focus(); });
+  });
   function closeReturn(){ $('ret-overlay').classList.remove('open'); }
   $('ret-save').addEventListener('click', function(){
     var s = sales.find(function(x){ return x.id===ticketSaleId; });
@@ -3200,12 +3220,14 @@
       else if(n>0) picks.push({ line:l, pieces:n });
     });
     if(!msg && !picks.length) msg = 'Enter how much came back.';
+    var where = $('ret-other').value.trim();
+    if(!msg && retDest==='other' && !where) msg = 'Type where it went.';
     if(msg){ ferr('ret-err', msg); return; }
-    var ret = { date:new Date().toISOString(), by: session ? session.name : '', note:$('ret-note').value.trim(), lines:[] };
+    var ret = { date:new Date().toISOString(), by: session ? session.name : '', note:$('ret-note').value.trim(), dest:retDest, where:retDest==='other' ? where : '', lines:[] };
     var total = 0;
     picks.forEach(function(p){
       var l = p.line;
-      putBack(l, p.pieces);
+      if(retDest==='shop') putBack(l, p.pieces);
       l.returned = (Number(l.returned)||0) + p.pieces;
       total += p.pieces;
       ret.lines.push(l.hwId ? { hwId:l.hwId, name:l.name, part:l.part, unit:l.unit, pieces:p.pieces }
@@ -3220,7 +3242,8 @@
     renderAll();
     if(currentView!=='returns' || $('ticket-overlay').classList.contains('open')) showTicket(s);
     var ready = boReadyCount();
-    toast('Returned '+total.toLocaleString()+(total===1?' item':' items')+' to inventory.'+(ready ? ' '+ready+(ready===1?' back order':' back orders')+' can be filled now.' : ''));
+    toast((retDest==='shop' ? 'Returned '+total.toLocaleString()+(total===1?' item':' items')+' to inventory.'
+      : 'Return saved: '+total.toLocaleString()+(total===1?' item':' items')+' to '+where+'. Inventory did not change.')+(ready && retDest==='shop' ? ' '+ready+(ready===1?' back order':' back orders')+' can be filled now.' : ''));
   });
   $('ticket-return').addEventListener('click', openReturn);
   $('ret-cancel').addEventListener('click', closeReturn);
