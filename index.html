@@ -4654,14 +4654,21 @@
     if(!b || !b.blocks) return null;
     var key = JSON.stringify(stock.map(function(i){ return [i.id, i.quantity, i.bunkSize, i.spots]; }));
     if(planMemo[m.id] && planMemo[m.id].key===key) return planMemo[m.id];
-    var byId = {}, front = {}, cols = {};
+    var byId = {}, front = {}, cols = {}, colIds = {}, colOf = {}, bandOf = {};
     b.blocks.forEach(function(k){ byId[m.id+'_'+k.id] = k; if(k.col) (cols[k.col] = cols[k.col] || []).push(k); });
     // each column from the wall out: in the top row the wall is at the top, in the bottom row at the bottom
     Object.keys(cols).forEach(function(n){
       var c = (b.cols||[]).find(function(x){ return String(x.n)===n; }), top = !c || c.band==='top';
       var ks = cols[n].sort(function(a, z){ return top ? a.y - z.y : z.y - a.y; });
       for(var j=0; j<ks.length-1; j++) front[m.id+'_'+ks[j].id] = m.id+'_'+ks[j+1].id;
+      colIds[n] = ks.map(function(k){ var id = m.id+'_'+k.id; colOf[id] = Number(n); return id; });
+      bandOf[n] = top ? 'top' : 'bot';
     });
+    // the next columns to use when one fills up: neighbors in the same row first (nearest first), then the other row
+    var nextCols = function(n){
+      return Object.keys(colIds).map(Number).filter(function(c){ return c!==n; })
+        .sort(function(a, z){ return ((bandOf[a]!==bandOf[n]) - (bandOf[z]!==bandOf[n])) || (Math.abs(a-n) - Math.abs(z-n)) || (z - a); });
+    };
     var at = {}, used = {}, left = {}, where = {};
     var put = function(id, i, n, spill){
       (at[id] = at[id] || []).push({ item:i, n:n, spill:spill });
@@ -4688,6 +4695,17 @@
           if(n>0){ put(cur, i, n, true); r -= n; }
         }
       });
+      // the column is full: fill the next empty column from the wall out, then the one after that
+      if(r>0 && last && colOf[last]){
+        var empty = function(c){ return colIds[c].every(function(id){ return !used[id] && !(at[id]||[]).length; }); };
+        nextCols(colOf[last]).forEach(function(c){
+          if(r<=0 || !empty(c)) return;
+          colIds[c].forEach(function(id){
+            var n = Math.min(r, Math.max(0, blockCap(byId[id]) - (used[id]||0)));
+            if(n>0){ put(id, i, n, true); r -= n; }
+          });
+        });
+      }
       if(r>0 && last) at[last].forEach(function(e){ if(e.item===i && !e.spill) e.over = r; });
     });
     return planMemo[m.id] = { key:key, at:at, where:where };
@@ -4889,9 +4907,9 @@
     var rows = list.map(function(e){
       var i = e.item;
       return '<div class="spot-item"><div><div class="name'+(e.kind==='lu' ? ' mono' : '')+'">'+esc(e.kind==='lu' ? dims(i) : hwLabel(i))+'</div>'+
-        '<div class="meta">'+(e.n!==undefined && Number(i.bunkSize)>0 ? e.n+(e.n===1 ? ' bundle' : ' bundles')+' here'+(e.spill ? ' (in front of '+esc((spotById((i.spots||[]).find(function(id){ return (stackPlan(m)||{at:{}}).at[id]; }))||{name:'its spot'}).name)+')' : '')+' · ' : '')+
+        '<div class="meta">'+(e.n!==undefined && Number(i.bunkSize)>0 ? e.n+(e.n===1 ? ' bundle' : ' bundles')+' here'+(e.spill ? ' (overflow from '+esc((spotById((i.spots||[]).find(function(id){ return (stackPlan(m)||{at:{}}).at[id]; }))||{name:'its spot'}).name)+')' : '')+' · ' : '')+
           (e.kind==='lu' ? qtyText(i.bunkSize, i.quantity) : unitText(i.unit, i.quantity))+' in stock'+
-          (e.over ? ' · <span style="color:var(--rust);font-weight:600;">'+e.over+(e.over===1 ? ' bundle doesn\'t' : ' bundles don\'t')+' fit in this column</span>' : '')+'</div></div>'+
+          (e.over ? ' · <span style="color:var(--rust);font-weight:600;">'+e.over+(e.over===1 ? ' bundle doesn\'t' : ' bundles don\'t')+' fit, no empty column left</span>' : '')+'</div></div>'+
         (admin ? '<div class="spot-acts"><input type="number" min="1" step="1" class="spot-recv" data-recv="'+e.kind+':'+i.id+'" placeholder="'+(e.kind==='lu' ? '+ pcs' : '+ '+esc(UNIT_PLURAL[i.unit||'each']||'qty'))+'" aria-label="How many to add">'+
           '<button class="btn sm primary" data-recv-go="'+e.kind+':'+i.id+'">Add</button>'+
           (e.spill ? '' : '<button class="icon-btn" data-unplace="'+e.kind+':'+i.id+'" title="Remove from this section" aria-label="Remove from this section">&times;</button>')+'</div>' : '')+'</div>';
