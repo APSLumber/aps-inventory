@@ -418,6 +418,14 @@
   .pin span{padding:3px 8px;border-radius:12px;background:var(--green);color:#fff;font:700 12px 'Inter',sans-serif;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.3);}
   .pin::after{content:'';width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-top:8px solid var(--green);}
   .pin.empty span{background:#6E7A72;} .pin.empty::after{border-top-color:#6E7A72;}
+  /* a bunk block on a drawn building: the whole block is the tap target, with a count badge when something is stored there */
+  .pin.blk{transform:none;display:block;border-radius:4px;}
+  .pin.blk::after{display:none;}
+  .pin.blk:hover{background:rgba(47,93,58,0.14);}
+  .pin.blk span{position:absolute;top:-9px;right:-9px;padding:1px 7px;font-size:11px;}
+  .pin.blk.sel{outline:4px solid var(--gold);outline-offset:-1px;background:rgba(184,134,11,0.15);}
+  .pin.blk.hit{outline:4px solid var(--rust);outline-offset:-1px;animation:baypulse 1.1s ease-in-out infinite;}
+  .editing .pin.blk{outline:2px dashed var(--green);outline-offset:-3px;}
   .bay-hit{position:absolute;border-radius:6px;cursor:pointer;}
   .bay-hit:hover{background:rgba(47,93,58,0.08);}
   .bay-hit.sel{outline:4px solid var(--gold);outline-offset:-2px;background:rgba(184,134,11,0.10);}
@@ -4488,6 +4496,7 @@
     var admin = session.role==='admin';
     var m = curMap();
     mapId = m ? m.id : null;
+    if(m && m.building) syncBlockSpots(m);
     $('map-edit-toggle').hidden = !admin || !m;
     var list = kindMaps(), lu = mapKind==='lu';
     $('map-search').placeholder = lu ? 'Find lumber, like 2x6x12' : 'Find hardware, like LUS28 or 16d';
@@ -4500,7 +4509,7 @@
     $('map-area').hidden = !m;
     $('map-empty').innerHTML = m ? '' : '<div class="card"><div class="empty"><div class="big">'+(lu ? 'No lumber map yet' : 'No hardware map yet')+'</div><div>'+
       (admin ? (lu ? 'Upload a picture or PDF of the yard or lumber racks, then mark the spots where each size is kept.' : 'Draw your hardware room from its measurements, or upload a picture of the layout.') : 'An admin sets up the map.')+'</div>'+
-      (admin ? '<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:16px;">'+(lu ? '<button class="btn primary" id="map-shop-btn">Draw the shop</button>' :'<button class="btn primary" id="map-room-btn">Draw the hardware room</button>')+'<button class="btn" id="map-add-btn">Upload a picture</button></div>' : '')+'</div></div>';
+      (admin ? '<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:16px;">'+(lu ? '<button class="btn primary" id="map-shop-btn">Draw the lumber shed</button>' :'<button class="btn primary" id="map-room-btn">Draw the hardware room</button>')+'<button class="btn" id="map-add-btn">Upload a picture</button></div>' : '')+'</div></div>';
     if(!m){
       if($('map-room-btn')) $('map-room-btn').addEventListener('click', function(){ addRoomMap(HW_ROOM); });
       if($('map-shop-btn')) $('map-shop-btn').addEventListener('click', function(){ addBuildingMap(SHOP); });
@@ -4529,6 +4538,8 @@
         }).join('') : '')+
         m.spots.filter(function(s){ return !(room && s.bay); }).map(function(s){
           var n = itemsAt(s.id).length;
+          if(s.box) return '<button class="pin blk'+(mapHits[s.id] ? ' hit' : '')+(mapSel===s.id ? ' sel' : '')+'" data-pin="'+s.id+'" title="'+esc(s.name)+'" aria-label="'+esc(s.name)+'" style="left:'+(s.box.x*100)+'%;top:'+(s.box.y*100)+'%;width:'+(s.box.w*100)+'%;height:'+(s.box.h*100)+'%;">'+
+            (n ? '<span>'+n+'</span>' : '')+'</button>';
           return '<button class="pin'+(n ? '' : ' empty')+(mapHits[s.id] ? ' hit' : '')+(mapSel===s.id ? ' sel' : '')+'" data-pin="'+s.id+'" style="left:'+(s.x*100)+'%;top:'+(s.y*100)+'%;">'+
             '<span>'+esc(s.bay ? s.name.replace(/^Bay \d+ · /, '') : s.name)+(n ? ' ('+n+')' : '')+'</span></button>';
         }).join('');
@@ -4699,7 +4710,7 @@
   var drag = null;
   $('map-stage').addEventListener('pointerdown', function(e){
     var pin = e.target.closest('.pin');
-    if(pin && mapEditing){
+    if(pin && mapEditing && !pin.classList.contains('blk')){
       drag = { id:pin.dataset.pin, pin:pin, x0:e.clientX, y0:e.clientY, moved:false };
       pin.setPointerCapture(e.pointerId);
       e.preventDefault();
@@ -4728,6 +4739,8 @@
   $('map-stage').addEventListener('click', function(e){
     var pin = e.target.closest('.pin');
     if(mapEditing){
+      // a block can be renamed, but it stays where the drawing puts it
+      if(pin && pin.classList.contains('blk')){ var bs = curMap().spots.find(function(x){ return x.id===pin.dataset.pin; }); if(bs) openSpotEdit(bs); return; }
       if(pin) return;
       var r = $('map-stage').getBoundingClientRect();
       openSpotEdit(null, { x:(e.clientX - r.left)/r.width, y:(e.clientY - r.top)/r.height });
@@ -4752,7 +4765,7 @@
     spotEdit = { id: s ? s.id : null, at:at };
     $('spotedit-title').textContent = s ? 'Spot' : 'New spot';
     $('se-name').value = s ? s.name : '';
-    $('se-delete').hidden = !s;
+    $('se-delete').hidden = !s || !!s.box;
     fclear('se-err');
     $('spotedit-overlay').classList.add('open');
     $('se-name').focus();
@@ -4927,9 +4940,9 @@
   /* ---------- a building drawn to scale for the Lumber map (the shop with its lean-to) ---------- */
   // Each device draws the picture from these measurements, so nothing needs uploading.
   // A building is one or more connected sections (feet from the top-left corner) plus doors on its outside walls.
-  var SHOP = { name:'Shop', parts:[ { label:'Shop', x:0, y:0, w:100, h:48, main:true }, { label:'Lean-to', x:0, y:48, w:100, h:6 } ],
-    doors:[ { side:'right', from:16, to:38 } ] };   // 22' door centered on the 54' right wall
-  var SHOP2 = { name:'Second building', parts:[ { label:'Building', x:0, y:0, w:96, h:56, main:true }, { label:'Addition', x:96, y:0, w:96, h:68, main:true } ] };
+  // The lumber shed, from the shop's 'Lumber Shop Layout' sheet (Oct 9, 2026), turned so the 22' overhead door is on the right wall
+  var SHOP = {"name":"Lumber shed","parts":[{"label":"Lumber shed","x":0,"y":0,"w":100,"h":48,"main":true,"at":{"x":41,"y":26}},{"label":"Lean-to","x":0,"y":48,"w":100,"h":6}],"doors":[{"side":"right","from":15,"to":37,"label":"22' overhead door"},{"side":"right","from":38,"to":41,"label":"man door","small":true}],"racks":[{"x":75.5,"y":41.6,"w":21,"h":6.4,"label":"rack"}],"blocks":[{"id":"b1","x":59,"y":43.8,"w":16,"h":4,"label":"16' 2x4","sub":"×4","c":"y4","name":"16' 2x4 #2"},{"id":"b2","x":42,"y":43.8,"w":16,"h":4,"label":"16' 2x6","sub":"×4","c":"o6","name":"16' 2x6 #2"},{"id":"b3","x":27,"y":43.8,"w":14,"h":4,"label":"14' 2x6","sub":"×4","c":"o6","name":"14' 2x6"},{"id":"b4","x":14,"y":43.8,"w":12,"h":4,"label":"12' 2x4","sub":"×4","c":"y4","name":"12' 2x4 #3"},{"id":"b5","x":1,"y":43.8,"w":12,"h":4,"label":"12' 2x6","sub":"×4","c":"o6","name":"12' 2x6 #3"},{"id":"b6","x":59,"y":39.3,"w":16,"h":4,"label":"16' 2x4","sub":"×4","c":"y4","name":"16' 2x4 #1"},{"id":"b7","x":42,"y":39.3,"w":16,"h":4,"label":"16' 2x6","sub":"×4","c":"o6","name":"16' 2x6 #1"},{"id":"b8","x":27,"y":39.3,"w":14,"h":4,"label":"14' 2x4","sub":"×4","c":"y4","name":"14' 2x4"},{"id":"b9","x":14,"y":39.3,"w":12,"h":4,"label":"12' 2x4","sub":"×4","c":"y4","name":"12' 2x4 #2"},{"id":"b10","x":1,"y":39.3,"w":12,"h":4,"label":"12' 2x6","sub":"×4","c":"o6","name":"12' 2x6 #2"},{"id":"b11","x":14,"y":34.8,"w":12,"h":4,"label":"12' 2x4","sub":"×4","c":"y4","name":"12' 2x4 #1"},{"id":"b12","x":1,"y":34.8,"w":12,"h":4,"label":"12' 2x6","sub":"×4","c":"o6","name":"12' 2x6 #1"},{"id":"b13","x":76,"y":42,"w":20,"h":4,"label":"20' 2x4+2x6","sub":"on rack ×3","c":"rk","name":"20' 2x4+2x6 rack"},{"id":"b14","x":22,"y":13.75,"w":8,"h":4,"label":"8'","sub":"sheath ×4","c":"b","name":"8' sheath #7"},{"id":"b15","x":12,"y":13.75,"w":9,"h":4,"label":"9'","sub":"sheath ×4","c":"b","name":"9' sheath #4"},{"id":"b16","x":1,"y":13.75,"w":10,"h":4,"label":"10'","sub":"sheath ×4","c":"b","name":"10' sheath #4"},{"id":"b17","x":91,"y":9.25,"w":8,"h":4,"label":"8' 2x4","sub":"stud ×4","c":"g4","name":"8' 2x4 stud #3"},{"id":"b18","x":82,"y":9.25,"w":8,"h":4,"label":"8' 2x6","sub":"stud ×4","c":"g6","name":"8' 2x6 stud #3"},{"id":"b19","x":71,"y":9.25,"w":10,"h":4,"label":"10' 2x4","sub":"×4","c":"y4","name":"10' 2x4"},{"id":"b20","x":61,"y":9.25,"w":9,"h":4,"label":"9' 2x4","sub":"stud ×4","c":"g4","name":"9' 2x4 stud #5"},{"id":"b21","x":50,"y":9.25,"w":10,"h":4,"label":"10' 2x6","sub":"×4","c":"o6","name":"10' 2x6"},{"id":"b22","x":40,"y":9.25,"w":9,"h":4,"label":"9' 2x6","sub":"stud ×4","c":"g6","name":"9' 2x6 stud #5"},{"id":"b23","x":31,"y":9.25,"w":8,"h":4,"label":"8'","sub":"sheath ×4","c":"b","name":"8' sheath #6"},{"id":"b24","x":22,"y":9.25,"w":8,"h":4,"label":"8'","sub":"sheath ×4","c":"b","name":"8' sheath #5"},{"id":"b25","x":12,"y":9.25,"w":9,"h":4,"label":"9'","sub":"sheath ×4","c":"b","name":"9' sheath #3"},{"id":"b26","x":1,"y":9.25,"w":10,"h":4,"label":"10'","sub":"sheath ×4","c":"b","name":"10' sheath #3"},{"id":"b27","x":91,"y":4.75,"w":8,"h":4,"label":"8' 2x4","sub":"stud ×4","c":"g4","name":"8' 2x4 stud #2"},{"id":"b28","x":82,"y":4.75,"w":8,"h":4,"label":"8' 2x6","sub":"stud ×4","c":"g6","name":"8' 2x6 stud #2"},{"id":"b29","x":71.5,"y":4.75,"w":9,"h":4,"label":"9' 2x4","sub":"stud ×4","c":"g4","name":"9' 2x4 stud #4"},{"id":"b30","x":61,"y":4.75,"w":9,"h":4,"label":"9' 2x4","sub":"stud ×4","c":"g4","name":"9' 2x4 stud #3"},{"id":"b31","x":50.5,"y":4.75,"w":9,"h":4,"label":"9' 2x6","sub":"stud ×4","c":"g6","name":"9' 2x6 stud #4"},{"id":"b32","x":40,"y":4.75,"w":9,"h":4,"label":"9' 2x6","sub":"stud ×4","c":"g6","name":"9' 2x6 stud #3"},{"id":"b33","x":31,"y":4.75,"w":8,"h":4,"label":"8'","sub":"sheath ×4","c":"b","name":"8' sheath #4"},{"id":"b34","x":22,"y":4.75,"w":8,"h":4,"label":"8'","sub":"sheath ×4","c":"b","name":"8' sheath #3"},{"id":"b35","x":12,"y":4.75,"w":9,"h":4,"label":"9'","sub":"sheath ×4","c":"b","name":"9' sheath #2"},{"id":"b36","x":1,"y":4.75,"w":10,"h":4,"label":"10'","sub":"sheath ×4","c":"b","name":"10' sheath #2"},{"id":"b37","x":91,"y":0.25,"w":8,"h":4,"label":"8' 2x4","sub":"stud ×4","c":"g4","name":"8' 2x4 stud #1"},{"id":"b38","x":82,"y":0.25,"w":8,"h":4,"label":"8' 2x6","sub":"stud ×4","c":"g6","name":"8' 2x6 stud #1"},{"id":"b39","x":71.5,"y":0.25,"w":9,"h":4,"label":"9' 2x4","sub":"stud ×4","c":"g4","name":"9' 2x4 stud #2"},{"id":"b40","x":61,"y":0.25,"w":9,"h":4,"label":"9' 2x4","sub":"stud ×4","c":"g4","name":"9' 2x4 stud #1"},{"id":"b41","x":50.5,"y":0.25,"w":9,"h":4,"label":"9' 2x6","sub":"stud ×4","c":"g6","name":"9' 2x6 stud #2"},{"id":"b42","x":40,"y":0.25,"w":9,"h":4,"label":"9' 2x6","sub":"stud ×4","c":"g6","name":"9' 2x6 stud #1"},{"id":"b43","x":31,"y":0.25,"w":8,"h":4,"label":"8'","sub":"sheath ×4","c":"b","name":"8' sheath #2"},{"id":"b44","x":22,"y":0.25,"w":8,"h":4,"label":"8'","sub":"sheath ×4","c":"b","name":"8' sheath #1"},{"id":"b45","x":12,"y":0.25,"w":9,"h":4,"label":"9'","sub":"sheath ×4","c":"b","name":"9' sheath #1"},{"id":"b46","x":1,"y":0.25,"w":10,"h":4,"label":"10'","sub":"sheath ×4","c":"b","name":"10' sheath #1"}],"dims":[{"x":98.1,"from":13.25,"to":48,"label":"34'-9\""},{"x":86.1,"from":13.25,"to":41.6,"label":"28'-9\""},{"x":53,"from":13.25,"to":39.3,"label":"26'"},{"x":29,"from":17.75,"to":39.3,"label":"21'-6\""},{"x":13.5,"from":17.75,"to":34.8,"label":"17'"}]};
+  var SHOP2 = { name:'Shop', parts:[ { label:'Shop', x:0, y:0, w:96, h:56, main:true }, { label:'Addition', x:96, y:0, w:96, h:68, main:true } ] };
   // drawings made before buildings had sections: a shop with an optional lean-to along its bottom
   function buildingParts(b){
     if(b.parts) return b;
@@ -4955,8 +4968,36 @@
     });
     svg.push('<g stroke="#C9C2AE" stroke-width="1.5" stroke-dasharray="4 6">'+grid.join('')+'</g>');
     P.forEach(function(p){ svg.push('<rect x="'+X(p.x)+'" y="'+Y(p.y)+'" width="'+p.w*px+'" height="'+p.h*px+'" fill="none" stroke="#1F2420" stroke-width="'+(p.main ? 6 : 4)+'"/>'); });
+    // racks (dashed outline) and bunk blocks, each block one bunk footprint, colored by what is stacked there
+    (b.racks || []).forEach(function(r){
+      svg.push('<rect x="'+X(r.x)+'" y="'+Y(r.y)+'" width="'+r.w*px+'" height="'+r.h*px+'" fill="none" stroke="#8E958A" stroke-width="2" stroke-dasharray="6 4"/>');
+      if(r.label) svg.push(t(X(r.x) + 8, Y(r.y + r.h) - 6, esc(r.label), 13, 400, '#8E958A', 'start'));
+    });
+    var BLOCK_COLORS = { y4:'#EAC46E', o6:'#D9934F', g4:'#A8CB8A', g6:'#6FAF86', b:'#ABBBDA' };
+    (b.blocks || []).forEach(function(k){
+      var x = X(k.x), y = Y(k.y), bw = k.w*px, bh = k.h*px;
+      if(k.c==='rk'){
+        svg.push('<rect x="'+x+'" y="'+y+'" width="'+bw+'" height="'+bh/2+'" fill="'+BLOCK_COLORS.y4+'"/><rect x="'+x+'" y="'+(y+bh/2)+'" width="'+bw+'" height="'+bh/2+'" fill="'+BLOCK_COLORS.o6+'"/>');
+        svg.push('<rect x="'+x+'" y="'+y+'" width="'+bw+'" height="'+bh+'" rx="3" fill="none" stroke="rgba(0,0,0,0.35)" stroke-width="1.5"/>');
+      } else svg.push('<rect x="'+x+'" y="'+y+'" width="'+bw+'" height="'+bh+'" rx="3" fill="'+(BLOCK_COLORS[k.c] || '#E3ECE0')+'" stroke="rgba(0,0,0,0.35)" stroke-width="1.5"/>');
+      svg.push(t(x + bw/2, y + bh/2 - 3, esc(k.label), 15, 700, '#1F2420'));
+      if(k.sub) svg.push(t(x + bw/2, y + bh/2 + 14, esc(k.sub), 12, 400, '#2B302A'));
+    });
+    // aisle widths, drawn in blue like the shop's own layout sheet
+    (b.dims || []).forEach(function(d){
+      var x = X(d.x), y0 = Y(d.from), y1 = Y(d.to);
+      svg.push('<line x1="'+x+'" y1="'+y0+'" x2="'+x+'" y2="'+y1+'" stroke="#3B6FB6" stroke-width="2"/>');
+      svg.push('<line x1="'+(x-7)+'" y1="'+y0+'" x2="'+(x+7)+'" y2="'+y0+'" stroke="#3B6FB6" stroke-width="2"/><line x1="'+(x-7)+'" y1="'+y1+'" x2="'+(x+7)+'" y2="'+y1+'" stroke="#3B6FB6" stroke-width="2"/>');
+      var nearRight = d.x > TW - 6;   // keep clear of the door label on the right wall
+      svg.push(t(nearRight ? x - 7 : x + 7, (y0+y1)/2 + 6, esc(d.label), 17, 400, '#3B6FB6', nearRight ? 'end' : 'start'));
+    });
     // section names and sizes
     P.forEach(function(p){
+      if(p.at){
+        svg.push(t(X(p.at.x), Y(p.at.y) - 4, esc(p.label), 30, 700, '#244A2E'));
+        svg.push(t(X(p.at.x), Y(p.at.y) + 22, p.h+'′ × '+p.w+'′', 18, 400, '#5D6459'));
+        return;
+      }
       var cx = X(p.x + p.w/2), cy = Y(p.y + p.h/2), big = p.h >= 20;
       if(big){
         svg.push(t(cx, cy - 6, esc(p.label), 40, 700, '#244A2E'));
@@ -4971,8 +5012,8 @@
         svg.push('<rect x="'+(x-6)+'" y="'+y0+'" width="12" height="'+(y1-y0)+'" fill="#ffffff"/>');
         svg.push('<line x1="'+x+'" y1="'+y0+'" x2="'+x+'" y2="'+y1+'" stroke="#2F5D3A" stroke-width="3" stroke-dasharray="10 6"/>');
         svg.push('<line x1="'+(x-12)+'" y1="'+y0+'" x2="'+(x+12)+'" y2="'+y0+'" stroke="#1F2420" stroke-width="6"/><line x1="'+(x-12)+'" y1="'+y1+'" x2="'+(x+12)+'" y2="'+y1+'" stroke="#1F2420" stroke-width="6"/>');
-        var lx = d.side==='right' ? x + 34 : x - 34;
-        svg.push('<text x="'+lx+'" y="'+((y0+y1)/2)+'" font-family="Arial, sans-serif" font-size="22" font-weight="700" fill="#2F5D3A" text-anchor="middle" transform="rotate(-90 '+lx+' '+((y0+y1)/2)+')">'+len+'′ door</text>');
+        var lx = d.side==='right' ? x + (d.small ? 26 : 34) : x - (d.small ? 26 : 34), dc = d.small ? '#C98A12' : '#2F5D3A';
+        svg.push('<text x="'+lx+'" y="'+((y0+y1)/2)+'" font-family="Arial, sans-serif" font-size="'+(d.small ? 15 : 22)+'" font-weight="700" fill="'+dc+'" text-anchor="middle" transform="rotate(-90 '+lx+' '+((y0+y1)/2)+')">'+esc(d.label || len+'′ door')+'</text>');
       } else {
         var y = d.side==='bottom' ? Y(TH) : Y(0), x0 = X(d.from), x1 = X(d.to);
         svg.push('<rect x="'+x0+'" y="'+(y-6)+'" width="'+(x1-x0)+'" height="12" fill="#ffffff"/>');
@@ -5001,7 +5042,23 @@
       if(p.x===0) svg.push(side(pad - 30, p.y, p.y + p.h, p.h+'′'));
       else if(p.x + p.w===TW && !doorRight) svg.push(side(X(TW) + 30, p.y, p.y + p.h, p.h+'′', true));
     });
-    return { svg:'<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'" viewBox="0 0 '+w+' '+h+'">'+svg.join('')+'</svg>', w:w, h:h };
+    return { svg:'<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'" viewBox="0 0 '+w+' '+h+'">'+svg.join('')+'</svg>', w:w, h:h, px:px, pad:pad };
+  }
+  // Every bunk block on a drawn building is a spot you can tap (its id comes from the block, so all devices agree)
+  function syncBlockSpots(m){
+    var blocks = m && m.building && m.building.blocks;
+    if(!blocks) return;
+    var d = buildingDrawing(m.building), changed = false, ids = {};
+    blocks.forEach(function(k){
+      var id = m.id+'_'+k.id; ids[id] = true;
+      var box = { x:(d.pad + k.x*d.px)/d.w, y:(d.pad + k.y*d.px)/d.h, w:k.w*d.px/d.w, h:k.h*d.px/d.h };
+      var s = m.spots.find(function(x){ return x.id===id; });
+      if(!s){ m.spots.push({ id:id, name:k.name || k.label, x:box.x + box.w/2, y:box.y + box.h/2, box:box }); changed = true; }
+      else if(JSON.stringify(s.box)!==JSON.stringify(box)){ s.box = box; s.x = box.x + box.w/2; s.y = box.y + box.h/2; changed = true; }
+    });
+    var gone = m.spots.filter(function(s){ return s.box && !ids[s.id]; }).map(function(s){ return s.id; });
+    if(gone.length){ removeSpots(gone); m.spots = m.spots.filter(function(s){ return gone.indexOf(s.id)<0; }); changed = true; }
+    if(changed) saveMaps();
   }
   function addBuildingMap(b){
     var d = buildingDrawing(b), m = { id:uid('map'), name:b.name, w:d.w, h:d.h, spots:[], building:b, kind:'lu' };
