@@ -663,7 +663,7 @@
     <div class="tabs" id="tabs">
       <button class="tab-btn" data-view="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/></svg>Home</button>
       <button class="tab-btn" data-view="inventory"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18M3 12h18M3 17h18"/></svg>Inventory</button>
-      <button class="tab-btn" data-view="bill"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>Bill out<span class="tab-count" id="bill-count" hidden></span></button>
+      <button class="tab-btn" data-view="bill"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>Send out<span class="tab-count" id="bill-count" hidden></span></button>
       <button class="tab-btn" data-view="returns"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>Returns</button>
       <button class="tab-btn" data-view="jobs"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M3 13h18"/></svg>Jobs</button>
       <button class="tab-btn" data-view="more" id="more-btn" aria-haspopup="menu"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>More</button>
@@ -958,7 +958,7 @@
     <h2 class="section" style="margin-top:24px;">Other admin</h2>
     <div class="card" id="admin2-card"></div>
     <div class="acct-head"><h2 class="section" style="margin:0;">User accounts</h2><span class="meta" id="acct-count" style="margin:0;"></span></div>
-    <p class="acct-note">User accounts can use Home, Jobs, Bill out and Customers. Their tickets need an admin's approval before they are billed out. Inventory, Returns and Accounts are admin-only.</p>
+    <p class="acct-note">User accounts can use Home, Jobs, Send out and Customers. Their tickets need an admin's approval before they are sent out. Inventory, Returns and Accounts are admin-only.</p>
     <div class="card" id="acct-list"></div>
   </section>
 
@@ -1222,7 +1222,7 @@
   <div class="modal" style="max-width:400px;">
     <div class="modal-head"><h2>Send back</h2><button id="rej-close" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
     <div class="modal-body">
-      <p style="margin:0;color:var(--soft);">Send back the bill out for <strong id="rej-who" style="color:var(--ink);"></strong>? Its lumber goes back into inventory and no ticket is created.</p>
+      <p style="margin:0;color:var(--soft);">Send back the ticket for <strong id="rej-who" style="color:var(--ink);"></strong>? Its lumber goes back into inventory and no ticket is created.</p>
       <div class="field"><label for="rej-reason">Reason (optional)</label><input type="text" id="rej-reason" placeholder="Wrong length, check the count…"></div>
     </div>
     <div class="modal-foot"><button class="btn" id="rej-cancel">Cancel</button><button class="btn danger" id="rej-confirm">Send back</button></div>
@@ -1268,7 +1268,7 @@
           <label><input type="radio" name="j-type" value="out"> Outsourced</label>
         </div>
       </div>
-      <p class="acct-note" style="margin:0;">Insourced: our lumber, billed out through Bill out. Outsourced: the customer brings the lumber, so the job keeps its material lists and photos of the papers that come with it.</p>
+      <p class="acct-note" style="margin:0;">Insourced: our lumber, sent out on a Send out ticket. Outsourced: the customer brings the lumber, so the job keeps its material lists and photos of the papers that come with it.</p>
       <div class="form-err" id="jobedit-err"></div>
     </div>
     <div class="modal-foot"><button class="btn" id="jobedit-cancel">Cancel</button><button class="btn primary" id="jobedit-save">Save</button></div>
@@ -1283,7 +1283,7 @@
     <div class="modal-foot">
       <button class="btn danger" id="mlist-delete" style="margin-right:auto;">Delete</button>
       <button class="btn" id="mlist-copy">Copy for Excel</button>
-      <button class="btn primary" id="mlist-bill">Send to Bill out</button>
+      <button class="btn primary" id="mlist-bill">Put on a Send out ticket</button>
     </div>
   </div>
 </div>
@@ -1322,11 +1322,11 @@
   // Lumber items carry spots too. Maps: { id, name, w, h, spots:[{ id, name, x, y }] } with x, y as fractions of the picture;
   // the picture itself is in IndexedDB under 'map_'+id.
   var hardware = [], maps = [];
-  var hwCart = [];   // hardware on the Bill out ticket: { hwId, qty, fills }
+  var hwCart = [];   // hardware on the Send out ticket: { hwId, qty, fills }
   // Back orders: lumber owed to a customer. { id, date, customerId, customer, by, ticket, thickness, width, length, kind,
   // bunkSize, pieces, filled, fills:[{ticket,date,pieces}], status:'open'|'filled', filledDate }
   var backorders = [];
-  var boCart = [];   // lines on the current Bill out ticket that will be back ordered: { thickness, width, length, kind, bunkSize, pieces }
+  var boCart = [];   // lines on the current Send out ticket that will be back ordered: { thickness, width, length, kind, bunkSize, pieces }
   // Bill outs from user accounts: { id, date, by, byId, customerId, customer, lines, backorders, status:'pending'|'rejected'|'approved', reason, reviewedBy, saleId, number }
   var reviews = [];
   // Jobs under a customer: { id, customerId, name, type:'in'|'out', date, by, lists:[saved material lists], photos:[{ id, date, by, note }] }.
@@ -2206,7 +2206,7 @@
     editingAcct = user ? user.id : null; acctSlot = slot || null;
     var isA2 = slot==='admin2';
     $('acct-title').textContent = isA2 ? (user ? 'Edit 2nd admin' : 'Create 2nd admin') : user ? 'Edit user account' : 'Create user account (slot '+slot+')';
-    $('acct-note').textContent = isA2 ? 'A 2nd admin can open every tab and manage the 10 user accounts.' : 'This account can use Home, Jobs, Bill out and Customers. An admin approves its tickets.';
+    $('acct-note').textContent = isA2 ? 'A 2nd admin can open every tab and manage the 10 user accounts.' : 'This account can use Home, Jobs, Send out and Customers. An admin approves its tickets.';
     $('a-name').value = user ? user.name : '';
     $('a-user').value = user ? user.username : '';
     $('a-pass').value = '';
@@ -2848,7 +2848,7 @@
     reviews.unshift(draft);
     save(KEYS.review, reviews);
     renderAll();
-    toast('Sent for approval. It is billed out once an admin approves it.');
+    toast('Sent for approval. It is sent out once an admin approves it.');
   });
 
   // Turns a bill out into a numbered ticket in Sales: admins' own right away, users' once approved
@@ -3111,8 +3111,8 @@
         '<button class="btn sm primary rt-go">Return items</button>'+
       '</div>';
     }).join('') + (more>0 ? '<div class="sec-empty" style="padding:12px 16px;">'+more+' older ticket'+(more===1?'':'s')+' not shown. Search to find one.</div>' : '') ||
-      '<div class="empty" style="padding:28px 16px;"><div class="big">'+(q ? 'No ticket matches' : 'Nothing billed out')+'</div><div>'+
-        (q ? 'Try the ticket number or the customer\'s name.' : 'Tickets from Bill out show up here so what comes back can go into inventory.')+'</div></div>';
+      '<div class="empty" style="padding:28px 16px;"><div class="big">'+(q ? 'No ticket matches' : 'Nothing sent out')+'</div><div>'+
+        (q ? 'Try the ticket number or the customer\'s name.' : 'Tickets from Send out show up here so what comes back can go into inventory.')+'</div></div>';
     $('rt-tickets').querySelectorAll('.rt-row[data-id]').forEach(function(row){
       var s = sales.find(function(x){ return x.id===row.dataset.id; });
       row.addEventListener('click', function(){ if(s) showTicket(s); });
@@ -3366,7 +3366,7 @@
         '<div class="meta" style="margin:0;">'+fmtDate(t.date)+'</div>'+
         '<div class="num">'+saleNet(t).pieces.toLocaleString()+' pcs</div>'+
         '<div class="num strong">'+fmt(saleNet(t).bf)+' bd ft</div></div>';
-    }).join('') || '<div class="empty" style="padding:26px 0;"><div class="big">No tickets yet</div><div>Pick this customer on the Bill out tab.</div></div>';
+    }).join('') || '<div class="empty" style="padding:26px 0;"><div class="big">No tickets yet</div><div>Pick this customer on the Send out tab.</div></div>';
     $('cdetail-body').innerHTML =
       '<div style="color:var(--soft);">'+(contact || 'No contact info on file')+'</div>'+
       (c.notes ? '<div style="color:var(--soft);white-space:pre-wrap;">'+esc(c.notes)+'</div>' : '')+
@@ -3574,7 +3574,7 @@
             '<div class="meta" style="margin:0;">'+fmtDate(t.date)+'</div>'+
             '<div class="num">'+saleNet(t).pieces.toLocaleString()+' pcs</div>'+
             '<div class="num strong">'+fmt(saleNet(t).bf)+' bd ft</div></div>';
-        }).join('') || '<div class="sec-empty">No tickets yet. Tap Start a ticket to bill out lumber for this job.</div>')+
+        }).join('') || '<div class="sec-empty">No tickets yet. Tap Start a ticket to send out lumber for this job.</div>')+
         (waiting ? '<div class="sec-empty">'+waiting+(waiting===1?' ticket is':' tickets are')+' waiting for approval.</div>' : '')+'</div>';
     } else html += photoSection(j, 'photos');
     // Every job: a picture of each truck load sent out
@@ -3603,7 +3603,7 @@
   $('job-ticket').addEventListener('click', function(){
     var j = jobById(jobViewId); if(!j) return;
     if((cart.length || boCart.length) && $('cust-select').value!==j.customerId){
-      toast('Your Bill out ticket has items for someone else. Complete or clear it first.'); go('bill'); return;
+      toast('Your Send out ticket has items for someone else. Complete or clear it first.'); go('bill'); return;
     }
     go('bill');
     if(customers.some(function(c){ return c.id===j.customerId; })){ $('cust-select').value = j.customerId; toggleWalkin(); renderJobSelect(j.id); saveDraft(); }
@@ -3892,7 +3892,7 @@
       }).join('') : '<div class="card"><div class="empty"><div class="big">Nothing waiting for approval</div><div>Tickets from user accounts show up here.</div></div></div>';
       return;
     }
-    $('rv-lead').textContent = 'Your tickets go to an admin for approval before they are billed out. Their lumber is held out of inventory while they wait.';
+    $('rv-lead').textContent = 'Your tickets go to an admin for approval before they are sent out. Their lumber is held out of inventory while they wait.';
     el.innerHTML = mine.length ? mine.slice().sort(function(a,b){ return new Date(b.date) - new Date(a.date); }).map(function(d){
       if(d.status==='pending') return reviewCard(d, '<span class="badge low" style="margin-left:0;">Waiting for approval</span>', '');
       if(d.status==='rejected') return reviewCard(d, '<span class="badge off">Sent back</span>',
@@ -3916,7 +3916,7 @@
       save(KEYS.review, reviews);
       renderAll();
       showTicket(sale);
-      toast('Approved. Ticket '+sale.number+' is billed out.');
+      toast('Approved. Ticket '+sale.number+' is sent out.');
     }
     else if(act==='reject' && admin && d.status==='pending') openReject(d);
     else if(act==='view'){
@@ -3960,7 +3960,7 @@
 
   // A sent-back bill out goes on the Bill out ticket to fix and submit again; whatever is gone by now becomes a back order
   function reopenReview(d){
-    if(cart.length || boCart.length || hwCart.length){ toast('Your Bill out ticket has items on it. Submit or clear it first.'); return; }
+    if(cart.length || boCart.length || hwCart.length){ toast('Your Send out ticket has items on it. Submit or clear it first.'); return; }
     reviews = reviews.filter(function(x){ return x.id!==d.id; });
     save(KEYS.review, reviews);
     d.lines.forEach(function(l){
@@ -4120,7 +4120,7 @@
     var tCust = $('cust-select').value, tName = $('customer').value.trim().toLowerCase();
     var same = b0.customerId ? tCust===b0.customerId : (!tCust && tName===String(b0.customer||'').trim().toLowerCase());
     if((cart.length || boCart.length || hwCart.length) && !same){
-      toast('The Bill out ticket has items for someone else. Complete or clear it first.');
+      toast('The Send out ticket has items for someone else. Complete or clear it first.');
       return;
     }
     var pcs = 0;
@@ -4317,7 +4317,7 @@
     renderAll();
     toast('Saved '+name+'.');
     var ready = boReadyCount();
-    if(ready) toast(ready+(ready===1?' back order':' back orders')+' can be filled now. See Bill out › Back orders.');
+    if(ready) toast(ready+(ready===1?' back order':' back orders')+' can be filled now. See Send out › Back orders.');
   });
   $('hw-delete').addEventListener('click', function(){
     var h = hwById(editingHwId); if(!h) return;
@@ -4592,7 +4592,7 @@
     toast('Added '+(hw ? unitText(item.unit, n)+' of '+hwLabel(item) : n.toLocaleString()+(n===1?' pc':' pcs')+' of '+dims(item))+'. Now '+
       (hw ? unitText(item.unit, item.quantity) : qtyText(item.bunkSize, item.quantity))+'.');
     var ready = boReadyCount();
-    if(ready) setTimeout(function(){ toast(ready+(ready===1?' back order':' back orders')+' can be filled now. See Bill out › Back orders.'); }, 2600);
+    if(ready) setTimeout(function(){ toast(ready+(ready===1?' back order':' back orders')+' can be filled now. See Send out › Back orders.'); }, 2600);
   }
   function placeItem(ref, spotId, on){
     var p = ref.split(':'), item = p[0]==='hw' ? hwById(p[1]) : stock.find(function(i){ return i.id===p[1]; });
@@ -4889,7 +4889,7 @@
   }
 
   /* =====================================================
-     FILE UPLOAD (Inventory: add stock · Bill out: fill the ticket)
+     FILE UPLOAD (Inventory: add stock · Send out: fill the ticket)
   ===================================================== */
   var XLSX_SRC = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
   var PDFJS_SRC = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
@@ -5458,7 +5458,7 @@
     card(boReadyCount(), 'Back orders ready to fill', openBackorders().length+' open back order'+(openBackorders().length===1?'':'s'), 'backorders', 'good');
     var lowLu = stock.filter(isLow).length, lowHw = hardware.filter(isLow).length;
     if(admin) card(lowLu + lowHw, 'Low stock', lowHw ? lowLu+' lumber, '+lowHw+' hardware' : 'At or below their alert', lowLu || !lowHw ? 'low' : 'hwlow', 'warn');
-    if(cart.length || hwCart.length || boCart.length) card(cart.length + hwCart.length + boCart.length, 'Unfinished ticket', 'Lines on your Bill out ticket', 'bill', 'info');
+    if(cart.length || hwCart.length || boCart.length) card(cart.length + hwCart.length + boCart.length, 'Unfinished ticket', 'Lines on your Send out ticket', 'bill', 'info');
     $('home-cards').innerHTML = cards.join('');
     $('home-cards').querySelectorAll('[data-home]').forEach(function(b){
       b.addEventListener('click', function(){
@@ -5516,8 +5516,8 @@
     if(!session || !can('bill')) return;
     var job = jobById(jobId);
     items = items || []; hwItems = hwItems || [];
-    if(job && job.type==='out'){ toast('Outsourced job lumber does not go through Bill out.'); return; }
-    if(!items.length && !hwItems.length){ toast('There is no lumber on this list to bill out.'); return; }
+    if(job && job.type==='out'){ toast('Outsourced job lumber does not go through Send out.'); return; }
+    if(!items.length && !hwItems.length){ toast('There is no lumber on this list to send out.'); return; }
     go('bill');
     // An insourced job's list goes on that customer's ticket, tagged with the job
     if(job && customers.some(function(c){ return c.id===job.customerId; })){
