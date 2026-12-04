@@ -4644,8 +4644,59 @@
   function luOnlyMap(m){ return !!m && !hwOnlyMap(m); }
   var mapKind = 'hw';
   function kindMaps(){ return maps.filter(function(m){ return mapKind==='hw' ? hwOnlyMap(m) : luOnlyMap(m); }); }
+  /* Bunk blocks on a drawn building hold 4 bundles each (the rack 3, as drawn). Lumber goes in the block picked for it;
+     bundles that don't fit go in the block in front of it (out toward the aisle), then the next one, and so on. */
+  function blockCap(k){ if(k.c==='yd') return Infinity; var x = /×(\d+)/.exec(k.sub||''); return x ? Number(x[1]) : 4; }
+  function bundlesOf(i){ var bs = Number(i.bunkSize)||0, q = Number(i.quantity)||0; return q<=0 ? 0 : bs>0 ? Math.ceil(q/bs) : 1; }
+  var planMemo = {};
+  function stackPlan(m){
+    var b = m && m.building;
+    if(!b || !b.blocks) return null;
+    var key = JSON.stringify(stock.map(function(i){ return [i.id, i.quantity, i.bunkSize, i.spots]; }));
+    if(planMemo[m.id] && planMemo[m.id].key===key) return planMemo[m.id];
+    var byId = {}, front = {}, cols = {};
+    b.blocks.forEach(function(k){ byId[m.id+'_'+k.id] = k; if(k.col) (cols[k.col] = cols[k.col] || []).push(k); });
+    // each column from the wall out: in the top row the wall is at the top, in the bottom row at the bottom
+    Object.keys(cols).forEach(function(n){
+      var c = (b.cols||[]).find(function(x){ return String(x.n)===n; }), top = !c || c.band==='top';
+      var ks = cols[n].sort(function(a, z){ return top ? a.y - z.y : z.y - a.y; });
+      for(var j=0; j<ks.length-1; j++) front[m.id+'_'+ks[j].id] = m.id+'_'+ks[j+1].id;
+    });
+    var at = {}, used = {}, left = {}, where = {};
+    var put = function(id, i, n, spill){
+      (at[id] = at[id] || []).push({ item:i, n:n, spill:spill });
+      used[id] = (used[id]||0) + n;
+      (where[i.id] = where[i.id] || []).indexOf(id)<0 && where[i.id].push(id);
+    };
+    var items = stock.filter(function(i){ return (i.spots||[]).some(function(id){ return byId[id]; }); }).sort(bySize);
+    // first every item fills the blocks picked for it
+    items.forEach(function(i){
+      var r = bundlesOf(i);
+      i.spots.filter(function(id){ return byId[id]; }).forEach(function(id){
+        var n = Math.min(r, Math.max(0, blockCap(byId[id]) - (used[id]||0)));
+        put(id, i, n, false); r -= n;
+      });
+      left[i.id] = r;
+    });
+    // then what is left goes in front
+    items.forEach(function(i){
+      var r = left[i.id], last = null;
+      i.spots.filter(function(id){ return byId[id]; }).forEach(function(id){
+        last = id;
+        for(var cur = front[id]; r>0 && cur; cur = front[cur]){
+          var n = Math.min(r, Math.max(0, blockCap(byId[cur]) - (used[cur]||0)));
+          if(n>0){ put(cur, i, n, true); r -= n; }
+        }
+      });
+      if(r>0 && last) at[last].forEach(function(e){ if(e.item===i && !e.spill) e.over = r; });
+    });
+    return planMemo[m.id] = { key:key, at:at, where:where };
+  }
   function itemsAt(spotId){
     var sp = spotById(spotId), noLumber = sp && hwOnlyMap(sp.map), noHw = sp && luOnlyMap(sp.map);
+    var plan = sp && !noLumber && stackPlan(sp.map);
+    if(plan && sp.map.building.blocks.some(function(k){ return sp.map.id+'_'+k.id===spotId; }))
+      return (plan.at[spotId]||[]).map(function(e){ return { kind:'lu', item:e.item, n:e.n, spill:e.spill, over:e.over }; });
     return stock.filter(function(i){ return !noLumber && (i.spots||[]).indexOf(spotId)>-1; }).sort(bySize).map(function(i){ return { kind:'lu', item:i }; })
       .concat(hardware.filter(function(h){ return !noHw && (h.spots||[]).indexOf(spotId)>-1; }).sort(hwSort).map(function(h){ return { kind:'hw', item:h }; }));
   }
@@ -4838,10 +4889,12 @@
     var rows = list.map(function(e){
       var i = e.item;
       return '<div class="spot-item"><div><div class="name'+(e.kind==='lu' ? ' mono' : '')+'">'+esc(e.kind==='lu' ? dims(i) : hwLabel(i))+'</div>'+
-        '<div class="meta">'+(e.kind==='lu' ? qtyText(i.bunkSize, i.quantity) : unitText(i.unit, i.quantity))+' in stock</div></div>'+
+        '<div class="meta">'+(e.n!==undefined && Number(i.bunkSize)>0 ? e.n+(e.n===1 ? ' bundle' : ' bundles')+' here'+(e.spill ? ' (in front of '+esc((spotById((i.spots||[]).find(function(id){ return (stackPlan(m)||{at:{}}).at[id]; }))||{name:'its spot'}).name)+')' : '')+' · ' : '')+
+          (e.kind==='lu' ? qtyText(i.bunkSize, i.quantity) : unitText(i.unit, i.quantity))+' in stock'+
+          (e.over ? ' · <span style="color:var(--rust);font-weight:600;">'+e.over+(e.over===1 ? ' bundle doesn\'t' : ' bundles don\'t')+' fit in this column</span>' : '')+'</div></div>'+
         (admin ? '<div class="spot-acts"><input type="number" min="1" step="1" class="spot-recv" data-recv="'+e.kind+':'+i.id+'" placeholder="'+(e.kind==='lu' ? '+ pcs' : '+ '+esc(UNIT_PLURAL[i.unit||'each']||'qty'))+'" aria-label="How many to add">'+
           '<button class="btn sm primary" data-recv-go="'+e.kind+':'+i.id+'">Add</button>'+
-          '<button class="icon-btn" data-unplace="'+e.kind+':'+i.id+'" title="Remove from this section" aria-label="Remove from this section">&times;</button></div>' : '')+'</div>';
+          (e.spill ? '' : '<button class="icon-btn" data-unplace="'+e.kind+':'+i.id+'" title="Remove from this section" aria-label="Remove from this section">&times;</button>')+'</div>' : '')+'</div>';
     }).join('') || '<div class="sec-empty">Nothing is stored here yet.</div>';
     var addOpts = '';
     if(admin){
@@ -4947,6 +5000,8 @@
     var hits = stock.filter(function(i){ return lumberMaps && (sizeHay(i).indexOf(q)>-1 || sizeHay(i).indexOf(qs)>-1); }).sort(bySize).map(function(i){ return { label:dims(i), mono:true, item:i, qty:qtyText(i.bunkSize, i.quantity) }; })
       .concat(hardware.filter(function(h){ return !lumberMaps && hwHay(h).indexOf(q)>-1; }).sort(hwSort).map(function(h){ return { label:hwLabel(h), item:h, qty:unitText(h.unit, h.quantity) }; }));
     hits.forEach(function(r){ (r.item.spots||[]).forEach(function(id){ mapHits[id] = true; }); });
+    // bundles that went in front of their spot light up too
+    if(lumberMaps) maps.forEach(function(mp){ var p = stackPlan(mp); if(p) hits.forEach(function(r){ (p.where[r.item.id]||[]).forEach(function(id){ mapHits[id] = true; }); }); });
     el.className = 'map-results';
     el.innerHTML = hits.slice(0, 12).map(function(r){
       return '<div class="map-result"><span class="name'+(r.mono?' mono':'')+'">'+esc(r.label)+'</span><span class="meta" style="margin:0;">'+r.qty+'</span>'+
@@ -5252,13 +5307,15 @@
   }
   function stackFill(m){
     return function(k){
-      var id = m.id+'_'+k.id, list = stock.filter(function(i){ return (i.spots||[]).indexOf(id)>-1; }).sort(bySize);
+      var id = m.id+'_'+k.id, plan = stackPlan(m), list = (plan && plan.at[id] || []).filter(function(e){ return e.n>0 || !e.spill; });
       if(!list.length) return { empty:true, label:k.c==='yd' ? k.label : 'Empty', sub:k.c==='yd' ? 'Empty' : '' };
-      var i = list[0], one = (i.spots||[]).length===1, kind = kindOf(i);
-      var qty = one ? (Number(i.bunkSize)>0 && i.quantity>=i.bunkSize ? '×'+Math.floor(i.quantity/i.bunkSize)+(i.quantity%i.bunkSize ? '+' : '') : i.quantity+' pcs') : '';
-      var sub = list.length>1 ? '+'+(list.length-1)+' more' : [kind, qty].filter(Boolean).join(' ');
+      var e = list[0], i = e.item, kind = kindOf(i);
+      // bundles on this block (a part bundle counts as one); loose pieces with no bundle size show as pieces
+      var qty = !Number(i.quantity) ? 'none left' : Number(i.bunkSize)>0 ? '×'+e.n : i.quantity+' pcs';
+      var sub = list.length>1 ? '+'+(list.length-1)+' more' : [kind, qty].filter(Boolean).join(' ') + (e.over ? ' · '+e.over+' won\'t fit' : '');
+      if(k.c!=='yd'){ var bundles = list.reduce(function(t, x){ return t + x.n; }, 0); if(list.length>1) sub = '×'+bundles+' · '+sub; }
       if(k.c==='yd') return { label:k.label, sub:lumberShort(i)+(list.length>1 ? ' +'+(list.length-1)+' more' : '') };
-      return { label:lumberShort(i), sub:sub, c:lumberColor(i) };
+      return { label:lumberShort(i), sub:sub, c:lumberColor(i), warn:!!e.over };
     };
   }
   function buildingDrawing(b0, fill){
@@ -5296,7 +5353,7 @@
     (b.blocks || []).forEach(function(k0){
       var x = X(k0.x), y = Y(k0.y), bw = k0.w*px, bh = k0.h*px;
       // with fill, the block shows what is stored there now instead of the planned layout
-      var f = fill ? fill(k0) : null, k = f ? { c:k0.c==='yd' ? 'yd' : f.empty ? 'mt' : f.c, label:f.label, sub:f.sub } : k0;
+      var f = fill ? fill(k0) : null, k = f ? { c:k0.c==='yd' ? 'yd' : f.empty ? 'mt' : f.c, label:f.label, sub:f.sub, warn:f.warn } : k0;
       if(k.c==='mt'){
         svg.push('<rect x="'+x+'" y="'+y+'" width="'+bw+'" height="'+bh+'" rx="3" fill="#FBFAF6" stroke="#A9A28E" stroke-width="1.5" stroke-dasharray="5 4"/>');
         svg.push(t(x + bw/2, y + bh/2 + 5, esc(k.label), 13, 400, '#A9A28E'));
@@ -5308,7 +5365,7 @@
       } else if(k.c==='yd') svg.push('<rect x="'+(x+3)+'" y="'+(y+3)+'" width="'+(bw-6)+'" height="'+(bh-6)+'" rx="6" fill="'+BLOCK_COLORS.yd+'" stroke="#6E8F5E" stroke-width="2" stroke-dasharray="10 6"/>');
       else svg.push('<rect x="'+x+'" y="'+y+'" width="'+bw+'" height="'+bh+'" rx="3" fill="'+(BLOCK_COLORS[k.c] || '#E3ECE0')+'" stroke="rgba(0,0,0,0.35)" stroke-width="1.5"/>');
       svg.push(t(x + bw/2, y + bh/2 - 3, esc(k.label), 15, 700, '#1F2420'));
-      if(k.sub) svg.push(t(x + bw/2, y + bh/2 + 14, esc(k.sub), 12, 400, '#2B302A'));
+      if(k.sub) svg.push(t(x + bw/2, y + bh/2 + 14, esc(k.sub), 12, k.warn ? 700 : 400, k.warn ? '#A3261B' : '#2B302A'));
     });
     // bunk columns: a line in each gap between neighboring columns, from the wall out to the aisle, and the column number at the aisle end
     if(b.cols){
