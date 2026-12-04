@@ -4925,41 +4925,82 @@
     return { svg:'<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'" viewBox="0 0 '+w+' '+h+'">'+svg.join('')+'</svg>', w:w, h:h, spots:spots };
   }
   /* ---------- a building drawn to scale for the Lumber map (the shop with its lean-to) ---------- */
-  // Each device draws the picture from these measurements, so nothing needs uploading
-  var SHOP = { name:'Shop', len:100, depth:48, lean:{ depth:6 } };
-  function buildingDrawing(b){
-    var px = 12, pad = 90, W = b.len*px, H = b.depth*px, L = b.lean ? b.lean.depth*px : 0;
+  // Each device draws the picture from these measurements, so nothing needs uploading.
+  // A building is one or more connected sections (feet from the top-left corner) plus doors on its outside walls.
+  var SHOP = { name:'Shop', parts:[ { label:'Shop', x:0, y:0, w:100, h:48, main:true }, { label:'Lean-to', x:0, y:48, w:100, h:6 } ],
+    doors:[ { side:'right', from:16, to:38 } ] };   // 22' door centered on the 54' right wall
+  var SHOP2 = { name:'Second building', parts:[ { label:'Building', x:0, y:0, w:96, h:56, main:true }, { label:'Addition', x:96, y:0, w:96, h:68, main:true } ] };
+  // drawings made before buildings had sections: a shop with an optional lean-to along its bottom
+  function buildingParts(b){
+    if(b.parts) return b;
+    var parts = [{ label:b.name, x:0, y:0, w:b.len, h:b.depth, main:true }];
+    if(b.lean) parts.push({ label:'Lean-to', x:0, y:b.depth, w:b.len, h:b.lean.depth });
+    return { name:b.name, parts:parts, doors:b.doors || [] };
+  }
+  function buildingDrawing(b0){
+    var b = buildingParts(b0), P = b.parts;
+    var TW = Math.max.apply(null, P.map(function(p){ return p.x + p.w; })), TH = Math.max.apply(null, P.map(function(p){ return p.y + p.h; }));
+    var px = Math.min(12, 1300/TW), pad = 90, padR = 110;
+    var X = function(f){ return pad + f*px; }, Y = function(f){ return pad + f*px; };
     var t = function(x, y, s, size, weight, fill, anchor){ return '<text x="'+x+'" y="'+y+'" font-family="Arial, sans-serif" font-size="'+size+'" font-weight="'+(weight||400)+'" fill="'+(fill||'#1F2420')+'" text-anchor="'+(anchor||'middle')+'">'+s+'</text>'; };
-    var w = W + pad*2, h = H + L + pad*2, svg = [];
+    var vt = function(x, y, s){ return '<text x="'+x+'" y="'+y+'" font-family="Arial, sans-serif" font-size="20" font-weight="700" fill="#5D6459" text-anchor="middle" transform="rotate(-90 '+x+' '+y+')">'+s+'</text>'; };
+    var w = pad + TW*px + padR, h = pad + TH*px + pad, svg = [];
     svg.push('<rect x="0" y="0" width="'+w+'" height="'+h+'" fill="#ffffff"/>');
-    // a faint 10-foot grid inside, to help place spots
+    // floors, a faint 10-foot grid inside each section, then the walls
+    P.forEach(function(p){ svg.push('<rect x="'+X(p.x)+'" y="'+Y(p.y)+'" width="'+p.w*px+'" height="'+p.h*px+'" fill="'+(p.main ? '#F4F1E8' : '#EAE3CF')+'"/>'); });
     var grid = [];
-    for(var gx=10; gx<b.len; gx+=10) grid.push('<line x1="'+(pad+gx*px)+'" y1="'+pad+'" x2="'+(pad+gx*px)+'" y2="'+(pad+H+L)+'"/>');
-    for(var gy=10; gy<b.depth; gy+=10) grid.push('<line x1="'+pad+'" y1="'+(pad+gy*px)+'" x2="'+(pad+W)+'" y2="'+(pad+gy*px)+'"/>');
-    svg.push('<rect x="'+pad+'" y="'+pad+'" width="'+W+'" height="'+H+'" fill="#F4F1E8"/>');
-    if(L) svg.push('<rect x="'+pad+'" y="'+(pad+H)+'" width="'+W+'" height="'+L+'" fill="#EAE3CF"/>');
+    P.forEach(function(p){
+      for(var gx=Math.ceil((p.x+0.01)/10)*10; gx<p.x+p.w; gx+=10) grid.push('<line x1="'+X(gx)+'" y1="'+Y(p.y)+'" x2="'+X(gx)+'" y2="'+Y(p.y+p.h)+'"/>');
+      for(var gy=Math.ceil((p.y+0.01)/10)*10; gy<p.y+p.h; gy+=10) grid.push('<line x1="'+X(p.x)+'" y1="'+Y(gy)+'" x2="'+X(p.x+p.w)+'" y2="'+Y(gy)+'"/>');
+    });
     svg.push('<g stroke="#C9C2AE" stroke-width="1.5" stroke-dasharray="4 6">'+grid.join('')+'</g>');
-    svg.push('<rect x="'+pad+'" y="'+pad+'" width="'+W+'" height="'+H+'" fill="none" stroke="#1F2420" stroke-width="6"/>');
-    if(L) svg.push('<rect x="'+pad+'" y="'+(pad+H)+'" width="'+W+'" height="'+L+'" fill="none" stroke="#1F2420" stroke-width="4"/>');
-    svg.push(t(pad + W/2, pad + H/2 - 6, esc(b.name), 44, 700, '#244A2E'));
-    svg.push(t(pad + W/2, pad + H/2 + 34, b.depth+'′ × '+b.len+'′', 26, 400, '#5D6459'));
-    if(L) svg.push(t(pad + W/2, pad + H + L/2 + 9, 'Lean-to · '+b.lean.depth+'′ × '+b.len+'′', 24, 700, '#5D6459'));
-    // feet along the top, every 10'
-    for(var f=0; f<=b.len; f+=10){
-      svg.push('<line x1="'+(pad+f*px)+'" y1="'+(pad-22)+'" x2="'+(pad+f*px)+'" y2="'+(pad-8)+'" stroke="#8E958A" stroke-width="2"/>');
-      svg.push(t(pad+f*px, pad-30, f+'′', 16, 400, '#8E958A'));
+    P.forEach(function(p){ svg.push('<rect x="'+X(p.x)+'" y="'+Y(p.y)+'" width="'+p.w*px+'" height="'+p.h*px+'" fill="none" stroke="#1F2420" stroke-width="'+(p.main ? 6 : 4)+'"/>'); });
+    // section names and sizes
+    P.forEach(function(p){
+      var cx = X(p.x + p.w/2), cy = Y(p.y + p.h/2), big = p.h >= 20;
+      if(big){
+        svg.push(t(cx, cy - 6, esc(p.label), 40, 700, '#244A2E'));
+        svg.push(t(cx, cy + 32, p.h+'′ × '+p.w+'′', 24, 400, '#5D6459'));
+      } else svg.push(t(cx, cy + 9, esc(p.label)+' · '+p.h+'′ × '+p.w+'′', 22, 700, '#5D6459'));
+    });
+    // doors: an opening in the outside wall with its width written beside it
+    (b.doors || []).forEach(function(d){
+      var len = d.to - d.from;
+      if(d.side==='right' || d.side==='left'){
+        var x = d.side==='right' ? X(TW) : X(0), y0 = Y(d.from), y1 = Y(d.to);
+        svg.push('<rect x="'+(x-6)+'" y="'+y0+'" width="12" height="'+(y1-y0)+'" fill="#ffffff"/>');
+        svg.push('<line x1="'+x+'" y1="'+y0+'" x2="'+x+'" y2="'+y1+'" stroke="#2F5D3A" stroke-width="3" stroke-dasharray="10 6"/>');
+        svg.push('<line x1="'+(x-12)+'" y1="'+y0+'" x2="'+(x+12)+'" y2="'+y0+'" stroke="#1F2420" stroke-width="6"/><line x1="'+(x-12)+'" y1="'+y1+'" x2="'+(x+12)+'" y2="'+y1+'" stroke="#1F2420" stroke-width="6"/>');
+        var lx = d.side==='right' ? x + 34 : x - 34;
+        svg.push('<text x="'+lx+'" y="'+((y0+y1)/2)+'" font-family="Arial, sans-serif" font-size="22" font-weight="700" fill="#2F5D3A" text-anchor="middle" transform="rotate(-90 '+lx+' '+((y0+y1)/2)+')">'+len+'′ door</text>');
+      } else {
+        var y = d.side==='bottom' ? Y(TH) : Y(0), x0 = X(d.from), x1 = X(d.to);
+        svg.push('<rect x="'+x0+'" y="'+(y-6)+'" width="'+(x1-x0)+'" height="12" fill="#ffffff"/>');
+        svg.push('<line x1="'+x0+'" y1="'+y+'" x2="'+x1+'" y2="'+y+'" stroke="#2F5D3A" stroke-width="3" stroke-dasharray="10 6"/>');
+        svg.push('<line x1="'+x0+'" y1="'+(y-12)+'" x2="'+x0+'" y2="'+(y+12)+'" stroke="#1F2420" stroke-width="6"/><line x1="'+x1+'" y1="'+(y-12)+'" x2="'+x1+'" y2="'+(y+12)+'" stroke="#1F2420" stroke-width="6"/>');
+        svg.push(t((x0+x1)/2, d.side==='bottom' ? y + 36 : y - 20, len+'′ door', 22, 700, '#2F5D3A'));
+      }
+    });
+    // feet along the top, every 10', and the overall length
+    for(var f=0; f<=TW; f+=10){
+      svg.push('<line x1="'+X(f)+'" y1="'+(pad-22)+'" x2="'+X(f)+'" y2="'+(pad-8)+'" stroke="#8E958A" stroke-width="2"/>');
+      svg.push(t(X(f), pad-30, f+'′', 15, 400, '#8E958A'));
     }
-    svg.push('<line x1="'+pad+'" y1="'+(pad-15)+'" x2="'+(pad+W)+'" y2="'+(pad-15)+'" stroke="#8E958A" stroke-width="2"/>');
-    svg.push(t(pad + W/2, pad - 58, b.len+'′', 22, 700, '#5D6459'));
-    // depth of the shop and the lean-to down the left side
-    var side = function(y0, y1, label){
-      var x = pad - 30, my = (y0 + y1)/2;
+    if(TW % 10) svg.push('<line x1="'+X(TW)+'" y1="'+(pad-22)+'" x2="'+X(TW)+'" y2="'+(pad-8)+'" stroke="#8E958A" stroke-width="2"/>');
+    svg.push('<line x1="'+X(0)+'" y1="'+(pad-15)+'" x2="'+X(TW)+'" y2="'+(pad-15)+'" stroke="#8E958A" stroke-width="2"/>');
+    svg.push(t(X(TW/2), pad - 58, TW+'′'+(P.length>1 && P.some(function(p){ return p.x>0; }) ? ' overall' : ''), 22, 700, '#5D6459'));
+    // widths: sections on the left edge down the left side, sections that end the building on the right down the right side
+    var side = function(x, f0, f1, label, right){
+      var y0 = Y(f0), y1 = Y(f1);
       return '<line x1="'+x+'" y1="'+y0+'" x2="'+x+'" y2="'+y1+'" stroke="#8E958A" stroke-width="2"/>'+
         '<line x1="'+(x-8)+'" y1="'+y0+'" x2="'+(x+8)+'" y2="'+y0+'" stroke="#8E958A" stroke-width="2"/><line x1="'+(x-8)+'" y1="'+y1+'" x2="'+(x+8)+'" y2="'+y1+'" stroke="#8E958A" stroke-width="2"/>'+
-        '<text x="'+(x-14)+'" y="'+my+'" font-family="Arial, sans-serif" font-size="20" font-weight="700" fill="#5D6459" text-anchor="middle" transform="rotate(-90 '+(x-14)+' '+my+')">'+label+'</text>';
+        vt(right ? x + 16 : x - 14, (y0+y1)/2, label);
     };
-    svg.push(side(pad, pad+H, b.depth+'′'));
-    if(L) svg.push(side(pad+H, pad+H+L, b.lean.depth+'′'));
+    var doorRight = (b.doors || []).some(function(d){ return d.side==='right'; });
+    P.forEach(function(p){
+      if(p.x===0) svg.push(side(pad - 30, p.y, p.y + p.h, p.h+'′'));
+      else if(p.x + p.w===TW && !doorRight) svg.push(side(X(TW) + 30, p.y, p.y + p.h, p.h+'′', true));
+    });
     return { svg:'<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'" viewBox="0 0 '+w+' '+h+'">'+svg.join('')+'</svg>', w:w, h:h };
   }
   function addBuildingMap(b){
