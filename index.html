@@ -1092,6 +1092,7 @@
     <div class="modal-head"><h2 id="spotedit-title">New spot</h2><button id="spotedit-close" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
     <div class="modal-body">
       <div class="field"><label for="se-name">Spot name</label><input type="text" id="se-name" placeholder="Bay 3, Rack A, Shelf 2…"></div>
+      <div class="field" id="se-cap-box" hidden><label for="se-cap">Bundles it holds</label><input type="number" id="se-cap" min="0" step="1"><div class="acct-note" id="se-cap-hint" style="margin:6px 0 0;"></div></div>
       <div class="form-err" id="se-err"></div>
     </div>
     <div class="modal-foot">
@@ -4646,13 +4647,15 @@
   function kindMaps(){ return maps.filter(function(m){ return mapKind==='hw' ? hwOnlyMap(m) : luOnlyMap(m); }); }
   /* Bunk blocks on a drawn building hold 4 bundles each (the rack 3, as drawn). Lumber goes in the block picked for it;
      bundles that don't fit go in the block in front of it (out toward the aisle), then the next one, and so on. */
-  function blockCap(k){ if(k.c==='yd') return Infinity; var x = /×(\d+)/.exec(k.sub||''); return x ? Number(x[1]) : 4; }
+  function blockCap(k){ if(k.c==='yd' || k.c==='rk') return Infinity; var x = /×(\d+)/.exec(k.sub||''); return x ? Number(x[1]) : 4; }
   function bundlesOf(i){ var bs = Number(i.bunkSize)||0, q = Number(i.quantity)||0; return q<=0 ? 0 : bs>0 ? Math.ceil(q/bs) : 1; }
   var planMemo = {};
   function stackPlan(m){
     var b = m && m.building;
     if(!b || !b.blocks) return null;
-    var key = JSON.stringify(stock.map(function(i){ return [i.id, i.quantity, i.bunkSize, i.spots]; }));
+    var key = JSON.stringify(stock.map(function(i){ return [i.id, i.quantity, i.bunkSize, i.spots]; }))+JSON.stringify(m.spots.map(function(s){ return s.cap; }));
+    var capOf = {};
+    m.spots.forEach(function(s){ if(s.cap!=null && s.cap!=='') capOf[s.id] = Number(s.cap)>0 ? Number(s.cap) : Infinity; });
     if(planMemo[m.id] && planMemo[m.id].key===key) return planMemo[m.id];
     var byId = {}, front = {}, cols = {}, colIds = {}, colOf = {}, bandOf = {};
     b.blocks.forEach(function(k){ byId[m.id+'_'+k.id] = k; if(k.col) (cols[k.col] = cols[k.col] || []).push(k); });
@@ -4670,6 +4673,7 @@
         .sort(function(a, z){ return ((bandOf[a]!==bandOf[n]) - (bandOf[z]!==bandOf[n])) || (Math.abs(a-n) - Math.abs(z-n)) || (z - a); });
     };
     var at = {}, used = {}, left = {}, where = {};
+    var cap = function(id){ return capOf[id]!==undefined ? capOf[id] : blockCap(byId[id]); };
     var put = function(id, i, n, spill){
       (at[id] = at[id] || []).push({ item:i, n:n, spill:spill });
       used[id] = (used[id]||0) + n;
@@ -4680,7 +4684,7 @@
     items.forEach(function(i){
       var r = bundlesOf(i);
       i.spots.filter(function(id){ return byId[id]; }).forEach(function(id){
-        var n = Math.min(r, Math.max(0, blockCap(byId[id]) - (used[id]||0)));
+        var n = Math.min(r, Math.max(0, cap(id) - (used[id]||0)));
         put(id, i, n, false); r -= n;
       });
       left[i.id] = r;
@@ -4691,17 +4695,18 @@
       i.spots.filter(function(id){ return byId[id]; }).forEach(function(id){
         last = id;
         for(var cur = front[id]; r>0 && cur; cur = front[cur]){
-          var n = Math.min(r, Math.max(0, blockCap(byId[cur]) - (used[cur]||0)));
+          var n = Math.min(r, Math.max(0, cap(cur) - (used[cur]||0)));
           if(n>0){ put(cur, i, n, true); r -= n; }
         }
       });
       // the column is full: fill the next empty column from the wall out, then the one after that
       if(r>0 && last && colOf[last]){
         var empty = function(c){ return colIds[c].every(function(id){ return !used[id] && !(at[id]||[]).length; }); };
-        nextCols(colOf[last]).forEach(function(c){
-          if(r<=0 || !empty(c)) return;
+        var order = nextCols(colOf[last]);
+        order.filter(empty).concat(order.filter(function(c){ return !empty(c); })).forEach(function(c){
+          if(r<=0) return;
           colIds[c].forEach(function(id){
-            var n = Math.min(r, Math.max(0, blockCap(byId[id]) - (used[id]||0)));
+            var n = Math.min(r, Math.max(0, cap(id) - (used[id]||0)));
             if(n>0){ put(id, i, n, true); r -= n; }
           });
         });
@@ -4928,7 +4933,7 @@
     }
     el.innerHTML = bay + '<div class="spot-panel"><div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;">'+
       '<div><h3>'+esc(s.name)+'</h3><div class="meta">'+esc(m.name)+' · '+list.length+(list.length===1?' item':' items')+'</div></div>'+
-      (admin ? '<button class="btn sm" id="spot-rename">Rename</button>' : '')+'</div>'+rows+addOpts+'</div>';
+      (admin ? '<button class="btn sm" id="spot-rename">'+(s.box ? 'Edit spot' : 'Rename')+'</button>' : '')+'</div>'+rows+addOpts+'</div>';
     el.querySelectorAll('[data-unplace]').forEach(function(b){
       b.addEventListener('click', function(){ placeItem(b.dataset.unplace, s.id, false); });
     });
@@ -5121,9 +5126,22 @@
     $('spotedit-title').textContent = s ? 'Spot' : 'New spot';
     $('se-name').value = s ? s.name : '';
     $('se-delete').hidden = !s || !!s.box;
+    // bunk blocks: how many bundles fit (blank = the drawing's number, 0 = no limit)
+    var k = s && s.box && blockOfSpot(s);
+    $('se-cap-box').hidden = !k;
+    if(k){
+      var def = blockCap(k);
+      $('se-cap').value = s.cap!=null && s.cap!=='' ? s.cap : '';
+      $('se-cap').placeholder = def===Infinity ? 'No limit' : String(def);
+      $('se-cap-hint').textContent = 'Leave blank for '+(def===Infinity ? 'no limit' : def+' bundles')+'. Type 0 for no limit. Different lumber can share a spot; bundles past this go in the spot in front.';
+    }
     fclear('se-err');
     $('spotedit-overlay').classList.add('open');
     $('se-name').focus();
+  }
+  function blockOfSpot(s){
+    var m = maps.find(function(x){ return x.spots.indexOf(s)>-1; }), b = m && m.building;
+    return b && b.blocks ? b.blocks.find(function(k){ return m.id+'_'+k.id===s.id; }) || null : null;
   }
   function closeSpotEdit(){ $('spotedit-overlay').classList.remove('open'); spotEdit = null; }
   $('se-save').addEventListener('click', function(){
@@ -5131,7 +5149,9 @@
     if(!m || !spotEdit) return;
     if(!name){ ferr('se-err', 'Enter a name for this spot.'); return; }
     var s = m.spots.find(function(x){ return x.id===spotEdit.id; });
-    if(s) s.name = name;
+    var capv = $('se-cap').value.trim();
+    if(s && !$('se-cap-box').hidden && capv!=='' && !(Number(capv)>=0 && Math.floor(Number(capv))===Number(capv))){ ferr('se-err', 'Bundles it holds: use a whole number, or 0 for no limit.'); return; }
+    if(s){ s.name = name; if(!$('se-cap-box').hidden){ if(capv==='') delete s.cap; else s.cap = Number(capv); } }
     else m.spots.push({ id:uid('sp'), name:name, x:Math.max(0, Math.min(1, spotEdit.at.x)), y:Math.max(0, Math.min(1, spotEdit.at.y)) });
     saveMaps(); closeSpotEdit(); renderMap();
   });
@@ -5325,8 +5345,13 @@
   }
   function stackFill(m){
     return function(k){
-      var id = m.id+'_'+k.id, plan = stackPlan(m), list = (plan && plan.at[id] || []).filter(function(e){ return e.n>0 || !e.spill; });
+      var id = m.id+'_'+k.id, plan = stackPlan(m), list = (plan && plan.at[id] || []).filter(function(e){ return e.n>0 || (!e.spill && !bundlesOf(e.item)); });   // only where its bundles are (an item with none left still shows at its spot)
       if(!list.length) return { empty:true, label:k.c==='yd' ? k.label : 'Empty', sub:k.c==='yd' ? 'Empty' : '' };
+      if(list.length>1 && k.c!=='yd'){
+        return { label:'', sub:'', c:lumberColor(list[0].item), mixed:list.map(function(x){
+          return { text:lumberShort(x.item)+(kindOf(x.item) ? ' '+kindOf(x.item) : '')+(Number(x.item.bunkSize)>0 ? ' ×'+x.n : ' '+x.item.quantity+' pcs')+(x.over ? ' ('+x.over+' won\'t fit)' : ''), c:lumberColor(x.item), warn:!!x.over };
+        }) };
+      }
       var e = list[0], i = e.item, kind = kindOf(i);
       // bundles on this block (a part bundle counts as one); loose pieces with no bundle size show as pieces
       var qty = !Number(i.quantity) ? 'none left' : Number(i.bunkSize)>0 ? '×'+e.n : i.quantity+' pcs';
@@ -5372,6 +5397,16 @@
       var x = X(k0.x), y = Y(k0.y), bw = k0.w*px, bh = k0.h*px;
       // with fill, the block shows what is stored there now instead of the planned layout
       var f = fill ? fill(k0) : null, k = f ? { c:k0.c==='yd' ? 'yd' : f.empty ? 'mt' : f.c, label:f.label, sub:f.sub, warn:f.warn } : k0;
+      if(f && f.mixed){
+        var mx = f.mixed, sw = bw/mx.length;
+        mx.forEach(function(it, j){ svg.push('<rect x="'+(x + j*sw)+'" y="'+y+'" width="'+sw+'" height="'+bh+'" fill="'+(BLOCK_COLORS[it.c] || '#E3ECE0')+'"/>'); });
+        svg.push('<rect x="'+x+'" y="'+y+'" width="'+bw+'" height="'+bh+'" rx="3" fill="none" stroke="rgba(0,0,0,0.35)" stroke-width="1.5"/>');
+        var fs = 12, rows = Math.max(2, Math.floor((bh - 4)/(fs + 3))), shown = mx.length > rows ? mx.slice(0, rows - 1) : mx;
+        var lines = shown.concat(mx.length > rows ? [{ text:'+'+(mx.length - rows + 1)+' more' }] : []);
+        var y0 = y + bh/2 - (lines.length*(fs + 3))/2 + fs;
+        lines.forEach(function(it, j){ svg.push(t(x + bw/2, y0 + j*(fs + 3), esc(it.text), fs, 700, it.warn ? '#A3261B' : '#1F2420')); });
+        return;
+      }
       if(k.c==='mt'){
         svg.push('<rect x="'+x+'" y="'+y+'" width="'+bw+'" height="'+bh+'" rx="3" fill="#FBFAF6" stroke="#A9A28E" stroke-width="1.5" stroke-dasharray="5 4"/>');
         svg.push(t(x + bw/2, y + bh/2 + 5, esc(k.label), 13, 400, '#A9A28E'));
