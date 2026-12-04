@@ -1,0 +1,15 @@
+{
+  "name": "APS Inventory",
+  "short_name": "APS Inventory",
+  "description": "Advanced Precut Systems lumber and hardware inventory, bill out, returns and jobs.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#F4F1E8",
+  "theme_color": "#2F5D3A",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
