@@ -426,6 +426,17 @@
   .pin.blk.sel{outline:4px solid var(--gold);outline-offset:-1px;background:rgba(184,134,11,0.15);}
   .pin.blk.hit{outline:4px solid var(--rust);outline-offset:-1px;animation:baypulse 1.1s ease-in-out infinite;}
   .editing .pin.blk{outline:2px dashed var(--green);outline-offset:-3px;}
+  /* "Stored at" map picker in the lumber form */
+  .spot-pick > .pick-maps,.spot-pick > .pick-scroll,.spot-pick > .meta{flex:0 0 100%;min-width:0;}
+  .pick-maps{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 8px;}
+  .pick-scroll{overflow:auto;border:1px solid var(--line2);border-radius:8px;background:#fff;max-height:420px;}
+  .pick-stage{position:relative;width:max(100%, 680px);}
+  .pick-stage img{display:block;width:100%;height:auto;user-select:none;}
+  .pick-spot{position:absolute;padding:0;border:none;background:transparent;border-radius:3px;cursor:pointer;}
+  .pick-spot:hover{background:rgba(47,93,58,0.22);}
+  .pick-spot.on{outline:3px solid var(--gold);outline-offset:-1px;background:rgba(184,134,11,0.35);}
+  .pick-pin{position:absolute;transform:translate(-50%,-100%);padding:2px 8px;border:none;border-radius:10px;background:#6E7A72;color:#fff;font:700 11px 'Inter',sans-serif;white-space:nowrap;cursor:pointer;}
+  .pick-pin.on{background:var(--ink);outline:2px solid var(--gold);}
   .bay-hit{position:absolute;border-radius:6px;cursor:pointer;}
   .bay-hit:hover{background:rgba(47,93,58,0.08);}
   .bay-hit.sel{outline:4px solid var(--gold);outline-offset:-2px;background:rgba(184,134,11,0.10);}
@@ -4408,9 +4419,12 @@
   }
 
   /* ---------- "Stored at" picker on an item ---------- */
-  var spotPicks = {};
+  var spotPicks = {}, spotPickMap = {};
   function renderSpotPick(cid, ids){
     spotPicks[cid] = (ids||[]).filter(function(id){ return spotById(id); });
+    // lumber: open the map of the building it is already in, otherwise wait for a building to be picked
+    var first = spotPicks[cid][0] && spotById(spotPicks[cid][0]);
+    spotPickMap[cid] = first ? first.map.id : null;
     drawSpotPick(cid);
   }
   function pickedSpots(cid){ return (spotPicks[cid]||[]).slice(); }
@@ -4418,6 +4432,7 @@
     var el = $(cid), sel = spotPicks[cid];
     var chips = sel.map(function(id){ var s = spotById(id); return '<span class="loc-chip">'+esc(spotName(s))+'<b data-rm="'+id+'" role="button" aria-label="Remove">×</b></span>'; }).join('');
     var lumberPick = cid==='f-spots';
+    if(lumberPick && maps.some(luOnlyMap)) return drawMapPick(cid, el, sel, chips);
     var opts = maps.map(function(m){
       if(lumberPick ? hwOnlyMap(m) : luOnlyMap(m)) return '';
       var left = m.spots.filter(function(s){ return sel.indexOf(s.id)<0; }).slice().sort(function(x, y){ return (x.bay||0)-(y.bay||0) || (x.shelf||0)-(y.shelf||0) || (x.sec||0)-(y.sec||0); });
@@ -4429,6 +4444,35 @@
     el.querySelectorAll('[data-rm]').forEach(function(b){ b.addEventListener('click', function(){ spotPicks[cid] = sel.filter(function(x){ return x!==b.dataset.rm; }); drawSpotPick(cid); }); });
     var s = el.querySelector('select');
     if(s) s.addEventListener('change', function(){ if(s.value){ sel.push(s.value); drawSpotPick(cid); } });
+  }
+  // Lumber "Stored at": a button for each building, then that building's map; tap a spot to add it, tap again to take it off
+  function drawMapPick(cid, el, sel, chips){
+    var list = maps.filter(luOnlyMap), m = list.find(function(x){ return x.id===spotPickMap[cid]; }) || null;
+    if(m && m.building) syncBlockSpots(m);
+    el.innerHTML = chips +
+      '<div class="pick-maps">'+list.map(function(x){ return '<button type="button" class="btn sm'+(m && x.id===m.id ? ' primary' : '')+'" data-pickmap="'+x.id+'">'+esc(x.name)+'</button>'; }).join('')+'</div>'+
+      (m ? '<div class="meta" style="margin:0 0 6px;">Tap where it is stored in the '+esc(m.name)+'. Tap again to take it off.'+(m.spots.length ? '' : ' This map has no spots yet: add them under Inventory › Lumber map › Edit spots.')+'</div>'+
+        '<div class="pick-scroll"><div class="pick-stage"><img alt="'+esc(m.name)+' map" draggable="false">'+
+        m.spots.map(function(s){
+          var on = sel.indexOf(s.id)>-1;
+          return s.box
+            ? '<button type="button" class="pick-spot'+(on ? ' on' : '')+'" data-pickspot="'+s.id+'" title="'+esc(s.name)+'" aria-label="'+esc(s.name)+'" aria-pressed="'+on+'" style="left:'+(s.box.x*100)+'%;top:'+(s.box.y*100)+'%;width:'+(s.box.w*100)+'%;height:'+(s.box.h*100)+'%;"></button>'
+            : '<button type="button" class="pick-pin'+(on ? ' on' : '')+'" data-pickspot="'+s.id+'" aria-pressed="'+on+'" style="left:'+(s.x*100)+'%;top:'+(s.y*100)+'%;">'+esc(s.name)+'</button>';
+        }).join('')+'</div></div>'
+      : '<div class="meta" style="margin:0;">'+(sel.length ? 'Pick a building to add another spot.' : 'Pick the building it is stored in.')+'</div>');
+    el.querySelectorAll('[data-rm]').forEach(function(b){ b.addEventListener('click', function(){ spotPicks[cid] = sel.filter(function(x){ return x!==b.dataset.rm; }); drawSpotPick(cid); }); });
+    el.querySelectorAll('[data-pickmap]').forEach(function(b){ b.addEventListener('click', function(){ spotPickMap[cid] = spotPickMap[cid]===b.dataset.pickmap ? null : b.dataset.pickmap; drawSpotPick(cid); }); });
+    el.querySelectorAll('[data-pickspot]').forEach(function(b){
+      b.addEventListener('click', function(){
+        var id = b.dataset.pickspot;
+        spotPicks[cid] = sel.indexOf(id)>-1 ? sel.filter(function(x){ return x!==id; }) : sel.concat(id);
+        var keep = el.querySelector('.pick-scroll'), sx = keep ? keep.scrollLeft : 0, sy = keep ? keep.scrollTop : 0;
+        drawSpotPick(cid);
+        var again = el.querySelector('.pick-scroll'); if(again){ again.scrollLeft = sx; again.scrollTop = sy; }
+      });
+    });
+    var img = el.querySelector('.pick-stage img');
+    if(img) mapImgUrl(m).then(function(url){ if(url) img.src = url; else img.alt = 'The map picture is not on this device.'; });
   }
 
   /* ---------- the map page ---------- */
